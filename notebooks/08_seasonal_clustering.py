@@ -45,7 +45,7 @@ K = 3
 MIN_CLUSTER_SIZE = 100
 MIN_SAMPLES = 50
 SEED = 0
-PERCENTILES = [85, 90, 95, 99]
+PERCENTILES = [85, 90, 95, 97.5, 99]
 
 print(f"Data shape: {chl.shape}")
 print(f"Temporal resolution: {TEMPORAL_RESOLUTION}")

@@ -31,7 +31,7 @@ print(f"Loaded {len(df)} years: {df.year.min()} – {df.year.max()}")
 print(f"Thresholds: {THRESHOLD_PCTS}")
 
 METRICS_BASE = ["area_km2", "mean_chl", "n_patches", "largest_patch"]
-THRESHOLD_COLORS = {85: "#e8c848", 90: "#c8a830", 95: "#e88a2a", 99: "#d62728"}
+THRESHOLD_COLORS = {85: "#e8c848", 90: "#c8a830", 95: "#e88a2a", 97.5: "#e85a2a", 99: "#d62728"}
 
 # --- Compute the significance table (per-decade headline) ---
 value_cols = [f"{m}_p{p}" for m in METRICS_BASE for p in THRESHOLD_PCTS]

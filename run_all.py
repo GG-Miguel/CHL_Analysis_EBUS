@@ -17,6 +17,8 @@ NOTEBOOKS = [
 import os
 if os.environ.get("RUN_CLUSTER", "0") == "1":
     NOTEBOOKS.append("07_cluster_analysis.py")
+if os.environ.get("RUN_ESA_CCI", "0") == "1":
+    NOTEBOOKS.append("07_validate_esa_cci.py")
 if os.environ.get("RUN_SEASONAL_CLUSTER", "0") == "1":
     NOTEBOOKS.append("08_seasonal_clustering.py")
 

@@ -48,7 +48,7 @@ print(f"Thresholds: {THRESHOLD_PCTS}")
 years = np.unique(chl.time.dt.year.values)
 records = []
 
-THRESHOLD_COLORS = {85: "#e8c848", 90: "#c8a830", 95: "#e88a2a", 99: "#d62728"}
+THRESHOLD_COLORS = {85: "#e8c848", 90: "#c8a830", 95: "#e88a2a", 97.5: "#e85a2a", 99: "#d62728"}
 
 t_start = time.time()
 for y in years:

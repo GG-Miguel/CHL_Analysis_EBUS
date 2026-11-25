@@ -27,7 +27,7 @@ lat = ds.lat.values
 lon = ds.lon.values
 lat_2d = lat[:, np.newaxis] * np.ones_like(lon)
 
-THRESHOLD_COLORS = {85: "#e8c848", 90: "#c8a830", 95: "#e88a2a", 99: "#d62728"}
+THRESHOLD_COLORS = {85: "#e8c848", 90: "#c8a830", 95: "#e88a2a", 97.5: "#e85a2a", 99: "#d62728"}
 
 # --- Fig 1: Mean map ---
 chl_mean = chl.mean(dim="time").values

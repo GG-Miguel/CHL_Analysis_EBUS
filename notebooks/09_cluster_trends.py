@@ -260,10 +260,19 @@ kmeans_metrics.to_csv(f"results/09_cluster_metrics_kmeans_P{PERCENTILE}.csv", in
 print(f"Saved: results/09_cluster_metrics_kmeans_P{PERCENTILE}.csv")
 
 print("\n--- Trend analysis (HDBSCAN-PCA) ---")
-hdbscan_trends = compute_trends(hdbscan_metrics, "HDBSCAN-PCA", hdbscan_labels, lat_sel, lon_sel)
+if len(hdbscan_metrics) == 0 or "cluster" not in hdbscan_metrics.columns:
+    print("HDBSCAN-PCA found 0 clusters. Skipping trend analysis.")
+    hdbscan_trends = pd.DataFrame(columns=["method", "cluster", "metric", "n_years", 
+                                            "center_lat", "center_lon", "slope_per_decade",
+                                            "slope_lo_per_decade", "slope_hi_per_decade",
+                                            "slope_pct_per_decade", "intercept", "intercept_at_x0",
+                                            "mk_tau", "mk_p", "mk_trend", "stars"])
+else:
+    hdbscan_trends = compute_trends(hdbscan_metrics, "HDBSCAN-PCA", hdbscan_labels, lat_sel, lon_sel)
 hdbscan_trends.to_csv(f"results/09_cluster_trends_hdbscan_P{PERCENTILE}.csv", index=False)
 print(f"Saved: results/09_cluster_trends_hdbscan_P{PERCENTILE}.csv")
-print(hdbscan_trends[["cluster", "metric", "slope_per_decade", "mk_p", "stars"]].to_string(index=False))
+if len(hdbscan_trends) > 0:
+    print(hdbscan_trends[["cluster", "metric", "slope_per_decade", "mk_p", "stars"]].to_string(index=False))
 
 print("\n--- Trend analysis (K-means) ---")
 kmeans_trends = compute_trends(kmeans_metrics, "K-means", kmeans_labels, lat_sel, lon_sel)
@@ -276,6 +285,9 @@ for method, labels, trends_df in [
     ("hdbscan", hdbscan_labels, hdbscan_trends),
     ("kmeans", kmeans_labels, kmeans_trends),
 ]:
+    if len(trends_df) == 0:
+        print(f"Skipping {method.upper()} - no clusters found.")
+        continue
     for metric in ["bg_mean", "peak_mean", "integrated_chl"]:
         metric_trends = trends_df[trends_df["metric"] == metric]
         if len(metric_trends) == 0:
@@ -301,6 +313,9 @@ for method, metrics_df, trends_df in [
     ("hdbscan", hdbscan_metrics, hdbscan_trends),
     ("kmeans", kmeans_metrics, kmeans_trends),
 ]:
+    if len(metrics_df) == 0 or len(trends_df) == 0:
+        print(f"Skipping {method.upper()} - no clusters or trends.")
+        continue
     for metric in ["bg_mean", "peak_mean", "integrated_chl"]:
         fig, ax = plt.subplots(figsize=(3.5, 2.0))
         cl_df = metrics_df[metrics_df["metric"] == metric] if "metric" in metrics_df.columns else metrics_df
