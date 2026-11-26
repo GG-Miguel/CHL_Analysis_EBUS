@@ -2,8 +2,12 @@
 """
 03_benchmark_threshold_definitions.py
 
-Benchmark two conceptual definitions of the "85 % threshold" on the
+Benchmark conceptual definitions of the "85 % threshold" on the
 MODIS-Aqua 8-day Canary record:
+
+B0) Fixed climatological threshold:
+       threshold = P85(long-term mean chl), one value for the whole record;
+       the area above it is free to change from year to year.
 
 A) Relative-to-annual-peak:
        threshold(y) = 0.85 * max(annual_mean_chl(y))
@@ -13,11 +17,19 @@ B) Percentile-based:
        B2) per-pixel climatology:   threshold(x,y) = P85(chl(x,y,t) over t)
 
 The script reports the inter-annual stability (CV, SD, range) of the
-threshold value and of the derived patch-area time series, so that the
-manuscript can choose the more reproducible definition.
+threshold value and of the derived patch-area time series, plus Theil–Sen /
+Mann–Kendall trends of the patch metrics.  Note that B1 selects ~15 % of the
+domain every year by construction, so its area CV is low by design and its
+area trend is ~0; B0 is the definition that can detect expansion/contraction.
+
+Domain (env BENCHMARK_DOMAIN):
+    "mask" (default) — P85 active-domain mask from 02_define_spatial_domain.py
+    "full"           — all valid pixels of the CaCLME field (as notebook 03)
+Outputs for "full" carry the suffix ``_full``.
 """
 from __future__ import annotations
 
+import os
 import time
 from pathlib import Path
 
@@ -41,6 +53,7 @@ from benchmark_utils import (
     ensure_dirs,
 )
 from src.statistics.peaks import annual_peak_metrics
+from src.statistics.significance import theil_sen_with_ci, mann_kendall
 
 
 def stability_metrics(df: pd.DataFrame, value_col: str, name: str) -> dict:
@@ -62,74 +75,109 @@ def main() -> None:
     ensure_dirs()
     t0 = time.time()
 
-    ds = load_modis_canary(MODIS_FILE, chunks={"time": -1, "row": -1, "col": -1})
+    domain = os.environ.get("BENCHMARK_DOMAIN", "mask")
+    suffix = "" if domain == "mask" else f"_{domain}"
+
+    # The domain is set explicitly below, so do not apply the config P85 mask on load
+    # (the valid-pixel mask is still applied by load_chlorophyll_dataset).
+    ds = load_modis_canary(MODIS_FILE, chunks={"time": -1, "row": -1, "col": -1},
+                           apply_mask=False)
     chl = ds["chl"]
     lat = ds.lat.values
     lon = ds.lon.values
 
-    # Load P85 mask from 02_define_spatial_domain.py
-    mask_file = RESULTS_DIR / "p85_mask_modis_grid.nc"
-    if mask_file.exists():
-        with xr.open_dataset(mask_file) as mds:
-            mask = mds["mask"].values.astype(bool)
-            p85_global = float(mds["p85_threshold"].values)
-    else:
-        print(f"Mask file {mask_file} not found; using full CaCLME bbox.")
+    if domain == "mask":
+        mask_file = RESULTS_DIR / "p85_mask_modis_grid.nc"
+        if mask_file.exists():
+            with xr.open_dataset(mask_file) as mds:
+                mask = mds["mask"].values.astype(bool)
+        else:
+            print(f"Mask file {mask_file} not found; using full CaCLME bbox.")
+            mask = None
+    elif domain == "full":
         mask = None
-        p85_global = np.nan
+    else:
+        raise ValueError(f"Unknown BENCHMARK_DOMAIN={domain!r}")
+    print(f"Domain: {domain}")
 
-    print("Definition A: relative to annual peak")
-    df_A = compute_annual_metrics(chl, lat, lon, mask=mask, thresholds=[85],
-                                  definition="relative_peak")
-    df_A.to_csv(RESULTS_DIR / "threshold_definition_A.csv", index=False)
-
-    print("Definition B1: pooled percentile")
-    df_B1 = compute_annual_metrics(chl, lat, lon, mask=mask, thresholds=[85],
-                                   definition="pooled")
-    df_B1.to_csv(RESULTS_DIR / "threshold_definition_B_pooled.csv", index=False)
-
-    print("Definition B2: per-pixel climatological percentile")
-    df_B2 = compute_annual_metrics(chl, lat, lon, mask=mask, thresholds=[85],
-                                   definition="pixel_climatology")
-    df_B2.to_csv(RESULTS_DIR / "threshold_definition_B_pixel.csv", index=False)
+    definitions = [
+        ("B0_fixed_clim", "B0: fixed P85 of long-term mean", "fixed_climatology", "threshold_definition_B0_fixed"),
+        ("A_relative_peak", "A: 0.85×annual peak", "relative_peak", "threshold_definition_A"),
+        ("B1_pooled", "B1: P85 pooled per year", "pooled", "threshold_definition_B_pooled"),
+        ("B2_pixel_clim", "B2: P85 per-pixel clim.", "pixel_climatology", "threshold_definition_B_pixel"),
+    ]
+    dfs = {}
+    for label, _, definition, fname in definitions:
+        print(f"Definition {label}")
+        df = compute_annual_metrics(chl, lat, lon, mask=mask, thresholds=[85],
+                                    definition=definition)
+        df.to_csv(RESULTS_DIR / f"{fname}{suffix}.csv", index=False)
+        dfs[label] = df
 
     # Annual peak intensity (common to all)
     chl_masked = chl.where(mask) if mask is not None else chl
     df_peak = annual_peak_metrics(chl_masked)
-    df_peak.to_csv(RESULTS_DIR / "threshold_definition_peak_intensity.csv", index=False)
+    df_peak.to_csv(RESULTS_DIR / f"threshold_definition_peak_intensity{suffix}.csv", index=False)
 
     # Stability summary
     rows = []
-    for df, label in [(df_A, "A_relative_peak"), (df_B1, "B1_pooled"), (df_B2, "B2_pixel_clim")]:
-        rows.append(stability_metrics(df, "threshold_85", label + "_threshold"))
-        rows.append(stability_metrics(df, "area_km2_85", label + "_area"))
+    for label, *_ in definitions:
+        rows.append(stability_metrics(dfs[label], "threshold_85", label + "_threshold"))
+        rows.append(stability_metrics(dfs[label], "area_km2_85", label + "_area"))
     stab = pd.DataFrame(rows)
-    stab.to_csv(RESULTS_DIR / "threshold_definition_stability.csv", index=False)
+    stab.to_csv(RESULTS_DIR / f"threshold_definition_stability{suffix}.csv", index=False)
     print("\n=== Stability summary ===")
     print(stab.to_string(index=False))
 
-    # Figure: threshold and area time series for A vs B1 vs B2
-    fig, axes = plt.subplots(2, 1, figsize=(7, 4.5), sharex=True)
-    axes[0].plot(df_A["year"], df_A["threshold_85"], "o-", label="A: 0.85×annual peak", ms=3)
-    axes[0].plot(df_B1["year"], df_B1["threshold_85"], "s-", label="B1: P85 pooled", ms=3)
-    axes[0].plot(df_B2["year"], df_B2["threshold_85"], "^-", label="B2: P85 per-pixel clim.", ms=3)
-    axes[0].set_ylabel("Threshold (mg m⁻³)")
-    axes[0].legend(frameon=False, fontsize=8)
-    axes[0].set_title("85 % threshold definitions")
-    axes[0].grid(alpha=0.3)
+    # Trends of the patch metrics (what each definition can detect)
+    trows = []
+    for label, *_ in definitions:
+        df = dfs[label].sort_values("year")
+        for metric in ["threshold_85", "area_km2_85", "mean_chl_85",
+                       "n_patches_85", "largest_patch_area_85"]:
+            if metric not in df or not np.nanmax(np.abs(df[metric].values)) > 0:
+                continue
+            y = df[metric].values.astype(float)
+            x = df["year"].values.astype(float)
+            ok = np.isfinite(y)
+            if ok.sum() < 4:
+                continue
+            ts = theil_sen_with_ci(y[ok], x=x[ok])
+            mk = mann_kendall(y[ok], x=x[ok])
+            trows.append({
+                "definition": label, "metric": metric, "n": int(ok.sum()),
+                "mean": float(np.mean(y[ok])),
+                "slope_per_decade": ts["slope_per_decade"],
+                "slope_pct_per_decade": ts["slope_pct_per_decade"],
+                "mk_p": mk["p_value"],
+            })
+    trends = pd.DataFrame(trows)
+    trends.to_csv(RESULTS_DIR / f"threshold_definition_trends{suffix}.csv", index=False)
+    print("\n=== Trends (per decade) ===")
+    print(trends.to_string(index=False))
 
-    axes[1].plot(df_A["year"], df_A["area_km2_85"], "o-", label="A", ms=3)
-    axes[1].plot(df_B1["year"], df_B1["area_km2_85"], "s-", label="B1", ms=3)
-    axes[1].plot(df_B2["year"], df_B2["area_km2_85"], "^-", label="B2", ms=3)
+    # Figure: threshold and area time series
+    markers = {"B0_fixed_clim": "D-", "A_relative_peak": "o-", "B1_pooled": "s-", "B2_pixel_clim": "^-"}
+    fig, axes = plt.subplots(2, 1, figsize=(7, 4.5), sharex=True)
+    for label, legend, *_ in definitions:
+        df = dfs[label]
+        axes[0].plot(df["year"], df["threshold_85"], markers[label], label=legend, ms=3)
+        axes[1].plot(df["year"], df["area_km2_85"], markers[label], label=label.split("_")[0], ms=3)
+    axes[0].set_ylabel("Threshold (mg m⁻³)")
+    axes[0].set_yscale("log")
+    axes[0].legend(frameon=False, fontsize=7)
+    axes[0].set_title(f"85 % threshold definitions (domain: {domain})")
+    axes[0].grid(alpha=0.3)
     axes[1].set_ylabel("Area above threshold (km²)")
     axes[1].set_xlabel("Year")
-    axes[1].legend(frameon=False, fontsize=8)
+    axes[1].legend(frameon=False, fontsize=7)
     axes[1].grid(alpha=0.3)
 
     plt.tight_layout()
-    plt.savefig(FIGURES_DIR / "threshold_definitions_comparison.png", dpi=300, bbox_inches="tight")
+    out = FIGURES_DIR / f"threshold_definitions_comparison{suffix}.png"
+    plt.savefig(out, dpi=300, bbox_inches="tight")
     plt.close(fig)
-    print(f"Saved figure: {FIGURES_DIR / 'threshold_definitions_comparison.png'}")
+    print(f"Saved figure: {out}")
 
     print(f"Done in {time.time() - t0:.1f}s")
 

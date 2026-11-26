@@ -189,6 +189,55 @@ def test_select_optimal_k_seasonal_basic():
     assert k_df["silhouette"].max() > 0
 
 
+def _make_seasonal_field(ny=40, nx=40, seed=0):
+    """Synthetic 8-day Chl field (2 years) with a NaN land strip and a lat gradient."""
+    import xarray as xr
+    rng = np.random.default_rng(seed)
+    time = pd.date_range("2010-01-01", "2011-12-31", freq="8D")
+    doy = time.dayofyear.values
+    base = np.exp(rng.normal(0, 1, (ny, nx)))
+    season = 1 + 0.5 * np.sin(2 * np.pi * doy / 365.0)
+    data = season[:, None, None] * base[None, :, :]
+    data[:, :, -5:] = np.nan  # land
+    da = xr.DataArray(data, dims=("time", "row", "col"), coords={"time": time})
+    lat = np.linspace(10, 45, ny)
+    lon = np.linspace(-25, -5, nx)
+    return da, lat, lon
+
+
+def test_compute_seasonal_cycles_percentile_over_full_field():
+    da, lat, lon = _make_seasonal_field()
+    n_valid = int(np.isfinite(da.isel(time=0).values).sum())
+    for pct in (85, 90, 95, 99):
+        _, lat_sel, _, _, _, _ = compute_seasonal_cycles(da, lat, lon, percentile=pct)
+        expected = n_valid * (100 - pct) / 100
+        assert abs(len(lat_sel) - expected) <= 2, (pct, len(lat_sel), expected)
+
+
+def test_compute_seasonal_cycles_masked_field_shrinks_selection():
+    """Documents why the cluster notebooks load the field WITHOUT the P85 mask."""
+    da, lat, lon = _make_seasonal_field()
+    clim = da.mean("time").values
+    p85 = np.nanpercentile(clim, 85)
+    da_masked = da.where(clim >= p85)
+    n_valid = int(np.isfinite(clim).sum())
+    _, full_sel, _, _, _, _ = compute_seasonal_cycles(da, lat, lon, percentile=90)
+    _, masked_sel, _, _, _, _ = compute_seasonal_cycles(da_masked, lat, lon, percentile=90)
+    assert abs(len(full_sel) - 0.10 * n_valid) <= 2
+    assert abs(len(masked_sel) - 0.015 * n_valid) <= 2
+
+
+def test_select_optimal_k_seasonal_subsampled_silhouette():
+    rng = np.random.default_rng(0)
+    t = np.linspace(0, 2 * np.pi, 46)
+    a = np.sin(t) + rng.normal(0, 0.1, (1500, 46))
+    b = np.cos(t) + rng.normal(0, 0.1, (1500, 46))
+    cycles = np.vstack([a, b])
+    k_df = select_optimal_k_seasonal(cycles, k_range=range(2, 4), seed=0,
+                                     silhouette_sample_size=500)
+    assert k_df.loc[k_df["silhouette"].idxmax(), "k"] == 2
+
+
 if __name__ == "__main__":
     tests = [
         test_extract_high_chl_pixels_basic,
@@ -209,6 +258,9 @@ if __name__ == "__main__":
         test_cluster_seasonal_hdbscan_basic,
         test_cluster_seasonal_hdbscan_too_few,
         test_select_optimal_k_seasonal_basic,
+        test_compute_seasonal_cycles_percentile_over_full_field,
+        test_compute_seasonal_cycles_masked_field_shrinks_selection,
+        test_select_optimal_k_seasonal_subsampled_silhouette,
     ]
     passed = 0
     for t in tests:

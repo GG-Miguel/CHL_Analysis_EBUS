@@ -1,9 +1,21 @@
 """
-# 09 — Per-Cluster Trend Analysis with Background/Peak Separation
-For each seasonal-cycle cluster (HDBSCAN-PCA and K-means), compute per-year
-background and peak chlorophyll metrics using the P99 threshold method,
-then run Theil-Sen + Mann-Kendall trend tests. Produces maps annotated
-with trend direction and significance.
+# 09 — Per-Cluster Background/Peak Trend Analysis (Temporal Detrending)
+
+Clusters are loaded from notebook 08 (results/08_cluster_labels_P{pct}.npz);
+run 08 first. Select the threshold with CHL_PERCENTILE (default 97.5).
+Trend p-values are FDR-corrected (Benjamini-Hochberg) within each percentile.
+
+For each seasonal-cycle cluster, decompose the cluster's mean time series into:
+- Background: residual after removing seasonal cycle (via STL decomposition)
+- Seasonal: the climatological seasonal component (upwelling signal)
+- Trend: long-term trend component
+
+Compute trends on the background to assess whether baseline productivity
+is changing independent of the seasonal upwelling signal.
+
+This approach is scientifically more meaningful than the spatial threshold
+method because it directly separates temporal signals rather than conflating
+spatial heterogeneity with temporal variability.
 """
 
 import os
@@ -20,206 +32,229 @@ import xarray as xr
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from statsmodels.tsa.seasonal import STL
 
 from src.utils.config import DATA_DIR, MODISA_FILE, R_EARTH_KM
 from src.preprocessing.ingestion import load_chlorophyll_dataset
-from src.models.clustering import (
-    compute_seasonal_cycles,
-    cluster_seasonal_hdbscan_pca,
-    cluster_seasonal_kmeans,
-    _zscore_cycles,
-)
-from src.statistics.significance import theil_sen_with_ci, mann_kendall, p_value_to_stars
+from src.preprocessing.masks import compute_pixel_area_2d
+from src.statistics.significance import theil_sen_with_ci, mann_kendall, p_value_to_stars, fdr_bh
 from src.visualization.cluster_plots import (
-    plot_seasonal_cluster_map,
-    plot_seasonal_cycles_by_cluster,
     plot_cluster_trend_map,
     CLUSTER_COLORS,
 )
 
 FILEPATH = DATA_DIR / MODISA_FILE
-ds = load_chlorophyll_dataset(FILEPATH)
+# Percentiles must be computed over the FULL field (all valid pixels in the
+# CaCLME bbox), not over the P85 active-domain mask: with the mask applied,
+# "P90" would be the top 10% of the top 15% (= top 1.5% of the field).
+# Every pixel >= full-field P85 already lies inside the mask, so nothing is lost.
+ds = load_chlorophyll_dataset(FILEPATH, apply_mask=False)
 chl = ds["chl"]
 lat = ds.lat.values
 lon = ds.lon.values
 lat_2d = lat[:, np.newaxis] * np.ones_like(lon)
 
-PERCENTILE = 97.5 
-K = 3
-MIN_CLUSTER_SIZE = 500
-MIN_SAMPLES = 100
-N_PCA_COMPONENTS = 3
-SEED = 0
+# Override with the CHL_PERCENTILE environment variable, e.g. CHL_PERCENTILE=90
+_pct = float(os.environ.get("CHL_PERCENTILE", 97.5))
+PERCENTILE = int(_pct) if _pct.is_integer() else _pct
+Path(f"figures/P{PERCENTILE}").mkdir(parents=True, exist_ok=True)
+LABELS_PATH = Path(f"results/08_cluster_labels_P{PERCENTILE}.npz")
 
-dlat_rad = np.deg2rad(np.abs(lat[1] - lat[0])) if len(lat) > 1 else np.deg2rad(0.04166)
-dlon_rad = dlat_rad
-lat_rad = np.deg2rad(lat_2d)
-pixel_area = R_EARTH_KM**2 * np.cos(lat_rad) * dlat_rad * dlon_rad
+# Cell areas from the actual per-row lon spacing (MODIS is an equal-area bin grid)
+pixel_area = compute_pixel_area_2d(lat, lon)
 
 years = np.unique(chl.time.dt.year.values)
 
 print(f"Data shape: {chl.shape}")
 print(f"Percentile: P{PERCENTILE}")
-print(f"HDBSCAN-PCA: min_cluster_size={MIN_CLUSTER_SIZE}, min_samples={MIN_SAMPLES}, "
-      f"n_components={N_PCA_COMPONENTS}")
-print(f"K-means k: {K}")
 print(f"Years: {years[0]}–{years[-1]}")
 
-with warnings.catch_warnings():
-    warnings.simplefilter("ignore", RuntimeWarning)
-    chl_clim = np.nanmean(chl.values, axis=0)
+# ---------------------------------------------------------------------------
+# Load the seasonal-cycle clusters computed by notebook 08 (single source of
+# truth for clustering; maps and mean-cycle figures live in figures/P{pct}/08_*)
+# ---------------------------------------------------------------------------
+if not LABELS_PATH.exists():
+    raise FileNotFoundError(
+        f"{LABELS_PATH} not found: run notebooks/08_seasonal_clustering.py first"
+    )
+print(f"\n--- Loading clusters from {LABELS_PATH} ---")
+_labels = np.load(LABELS_PATH)
+hdbscan_labels = _labels["hdbscan_labels"]
+kmeans_labels = _labels["kmeans_labels"]
+lat_sel = _labels["lat_sel"]
+lon_sel = _labels["lon_sel"]
+ys_idx = _labels["ys_idx"]
+xs_idx = _labels["xs_idx"]
+periods = _labels["periods"]
 
-print("\n--- Computing seasonal cycle vectors (P99) ---")
-t0 = time.time()
-cycles, lat_sel, lon_sel, periods, ys_idx, xs_idx = compute_seasonal_cycles(
-    chl, lat, lon,
-    percentile=PERCENTILE,
-    temporal_resolution="8day",
-)
-print(f"Seasonal cycles computed: {time.time() - t0:.1f}s")
-print(f"Valid pixels: {len(lat_sel)}")
+# The stored pixel indices must address this dataset's grid
+# (lat is 1-D per row; lon may be 1-D or 2-D (row, col) as in the MODIS file)
+lon_2d = lon if lon.ndim == 2 else np.broadcast_to(lon, lat_2d.shape)
+if ys_idx.max() >= lat_2d.shape[0] or xs_idx.max() >= lat_2d.shape[1] or not (
+    np.allclose(lat_2d[ys_idx, xs_idx], lat_sel) and np.allclose(lon_2d[ys_idx, xs_idx], lon_sel)
+):
+    raise ValueError(f"{LABELS_PATH} does not match the grid of {FILEPATH.name}")
 
-print("\n--- HDBSCAN-PCA on seasonal cycles ---")
-t0 = time.time()
-hdbscan_labels, hdbscan_probs, pca_obj, clusterer_obj = cluster_seasonal_hdbscan_pca(
-    cycles,
-    min_cluster_size=MIN_CLUSTER_SIZE,
-    min_samples=MIN_SAMPLES,
-    n_components=N_PCA_COMPONENTS,
-    cluster_selection_method="leaf",
-)
-print(f"HDBSCAN-PCA complete: {time.time() - t0:.1f}s")
 n_hdbscan = len(np.unique(hdbscan_labels[hdbscan_labels >= 0]))
 n_noise = np.sum(hdbscan_labels < 0)
-print(f"HDBSCAN clusters found: {n_hdbscan}")
-print(f"Noise pixels: {n_noise} ({100*n_noise/len(lat_sel):.1f}%)")
-if pca_obj is not None:
-    cumvar = np.cumsum(pca_obj.explained_variance_ratio_)
-    print(f"PCA variance explained: {pca_obj.explained_variance_ratio_}")
-    print(f"PCA cumulative: {cumvar}")
-
-plot_seasonal_cluster_map(
-    lon, lat, chl_clim,
-    lat_sel, lon_sel, hdbscan_labels,
-    title=f"HDBSCAN-PCA — Seasonal Cycles (P{PERCENTILE})",
-    savepath=f"figures/09_seasonal_map_hdbscan_P{PERCENTILE}.png",
-)
-print(f"Saved: figures/09_seasonal_map_hdbscan_P{PERCENTILE}.png")
-
-plot_seasonal_cycles_by_cluster(
-    cycles, hdbscan_labels, periods,
-    temporal_resolution="8day",
-    savepath=f"figures/09_seasonal_cycles_hdbscan_P{PERCENTILE}.png",
-)
-print(f"Saved: figures/09_seasonal_cycles_hdbscan_P{PERCENTILE}.png")
-
-print(f"\n--- K-means (k={K}) on seasonal cycles ---")
-kmeans_labels = cluster_seasonal_kmeans(cycles, k=K, seed=SEED)
-n_kmeans = len(np.unique(kmeans_labels[kmeans_labels >= 0]))
-print(f"K-means clusters: {n_kmeans}")
-
-plot_seasonal_cluster_map(
-    lon, lat, chl_clim,
-    lat_sel, lon_sel, kmeans_labels,
-    title=f"K-means (k={K}) — Seasonal Cycles (P{PERCENTILE})",
-    savepath=f"figures/09_seasonal_map_kmeans_P{PERCENTILE}.png",
-)
-print(f"Saved: figures/09_seasonal_map_kmeans_P{PERCENTILE}.png")
-
-plot_seasonal_cycles_by_cluster(
-    cycles, kmeans_labels, periods,
-    temporal_resolution="8day",
-    savepath=f"figures/09_seasonal_cycles_kmeans_P{PERCENTILE}.png",
-)
-print(f"Saved: figures/09_seasonal_cycles_kmeans_P{PERCENTILE}.png")
+print(f"Pixels: {len(lat_sel)}")
+print(f"HDBSCAN-PCA clusters: {n_hdbscan}, noise: {n_noise} ({100*n_noise/len(lat_sel):.1f}%)")
+print(f"K-means clusters: {len(np.unique(kmeans_labels[kmeans_labels >= 0]))}")
 
 
-def compute_cluster_yearly_metrics(
-    chl_da, lat_sel, lon_sel, cluster_labels, years, pixel_area_2d, percentile,
-    ys_idx, xs_idx,
+def compute_cluster_temporal_background(
+    chl_da, cluster_labels, lat_sel, lon_sel, ys_idx, xs_idx, periods,
 ):
     """
-    For each cluster and each year, compute background/peak metrics
-    using the P99 threshold within that cluster's pixels.
+    For each cluster, construct the mean time series and apply STL decomposition
+    to separate background (trend + residual) from seasonal (upwelling signal).
+    
+    Returns:
+        metrics_df: DataFrame with annual background, seasonal amplitude, and peak metrics
+        decomposition_results: dict with STL components for each cluster
     """
-    n_years = len(years)
     unique_clusters = np.unique(cluster_labels)
     unique_clusters = unique_clusters[unique_clusters >= 0]
-
-    records = []
+    
+    # Time dimension
+    n_time = chl_da.sizes["time"]
+    time_coords = chl_da.time.values
+    
+    metrics_records = []
+    decomposition_results = {}
+    
     for cl in unique_clusters:
         mask_cl = cluster_labels == cl
         cl_ys = ys_idx[mask_cl]
         cl_xs = xs_idx[mask_cl]
-
-        for yi, y in enumerate(years):
-            yearly = chl_da.sel(time=str(y))
-            vals = yearly.values
-            if np.all(np.isnan(vals)):
-                continue
-            chl_ann = np.nanmean(vals, axis=0)
-
-            cl_chl = chl_ann[cl_ys, cl_xs]
-            cl_area = pixel_area_2d[cl_ys, cl_xs]
-
-            valid = ~np.isnan(cl_chl)
-            if valid.sum() < 3:
-                continue
-
-            chl_valid = cl_chl[valid]
-            area_valid = cl_area[valid]
-
-            threshold = float(np.percentile(chl_valid, percentile))
-
-            bg_mask = chl_valid < threshold
-            peak_mask = chl_valid >= threshold
-
-            bg_mean = float(np.nanmean(chl_valid[bg_mask])) if bg_mask.any() else np.nan
-            peak_mean = float(np.nanmean(chl_valid[peak_mask])) if peak_mask.any() else np.nan
-            peak_area = float(np.nansum(area_valid[peak_mask])) if peak_mask.any() else 0.0
-            integrated_chl = float(np.nansum(chl_valid[peak_mask] * area_valid[peak_mask])) if peak_mask.any() else 0.0
-
-            records.append({
-                "cluster": int(cl),
-                "year": int(y),
-                "threshold": threshold,
-                "n_pixels": int(valid.sum()),
-                "n_bg": int(bg_mask.sum()),
-                "n_peak": int(peak_mask.sum()),
-                "bg_mean": bg_mean,
-                "peak_mean": peak_mean,
-                "peak_area_km2": peak_area,
-                "integrated_chl": integrated_chl,
-            })
-
-    return pd.DataFrame(records)
-
-
-def compute_trends(df, method_name, cluster_labels, lat_sel, lon_sel):
-    """Run Theil-Sen + MK on each cluster's metrics."""
-    unique_clusters = sorted(df["cluster"].unique())
-    trend_records = []
-
-    for cl in unique_clusters:
-        cl_df = df[df["cluster"] == cl].sort_values("year")
-        if len(cl_df) < 4:
+        n_pixels = len(cl_ys)
+        
+        if n_pixels == 0:
+            print(f"  Cluster {cl}: no pixels, skipping")
             continue
+        
+        print(f"  Cluster {cl}: {n_pixels} pixels")
+        
+        # Construct cluster time series (spatial mean of all cluster pixels)
+        # Extract all pixels for this cluster across all time
+        cl_chl = chl_da.values[:, cl_ys, cl_xs]  # shape: (n_time, n_pixels)
+        
+        # Compute spatial mean at each time step (handling NaNs)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            cluster_ts = np.nanmean(cl_chl, axis=1)  # shape: (n_time,)
+        
+        # Check data quality
+        n_valid = np.sum(~np.isnan(cluster_ts))
+        if n_valid < n_time * 0.5:
+            print(f"    Warning: only {n_valid}/{n_time} valid timesteps ({100*n_valid/n_time:.1f}%)")
+        
+        # Convert to pandas Series with DatetimeIndex for STL
+        cluster_series = pd.Series(cluster_ts, index=pd.DatetimeIndex(time_coords))
+        
+        # Resample to monthly to reduce noise and handle gaps
+        # (STL requires regular spacing, and 8-day data has some irregularity)
+        cluster_monthly = cluster_series.resample("M").mean()
+        
+        # Remove NaNs (if any months have no valid data)
+        cluster_monthly = cluster_monthly.dropna()
+        
+        if len(cluster_monthly) < 24:
+            print(f"    Warning: only {len(cluster_monthly)} valid months, need at least 24 for STL")
+            continue
+        
+        # Apply STL decomposition
+        # period=12 for monthly data (12 months per year)
+        try:
+            stl = STL(cluster_monthly, period=12, robust=True)
+            result = stl.fit()
+            
+            # Extract components
+            trend = result.trend
+            seasonal = result.seasonal
+            resid = result.resid
+            
+            # Background = trend + residual (everything except seasonal)
+            background = trend + resid
+            
+            # Store decomposition results
+            decomposition_results[cl] = {
+                "time": cluster_monthly.index,
+                "original": cluster_monthly.values,
+                "trend": trend.values,
+                "seasonal": seasonal.values,
+                "residual": resid.values,
+                "background": background.values,
+            }
+            
+            # Compute annual metrics
+            # Background: annual mean of background component
+            bg_annual = background.groupby(background.index.year).mean()
+            
+            # Seasonal amplitude: annual max of seasonal component (peak upwelling signal)
+            seasonal_annual = seasonal.groupby(seasonal.index.year).max()
+            
+            # Peak: annual max of original series (actual peak chlorophyll)
+            peak_annual = cluster_monthly.groupby(cluster_monthly.index.year).max()
+            
+            # Compile annual metrics
+            for year in bg_annual.index:
+                metrics_records.append({
+                    "cluster": int(cl),
+                    "year": int(year),
+                    "background_mean": float(bg_annual[year]),
+                    "seasonal_amplitude": float(seasonal_annual[year]),
+                    "peak_mean": float(peak_annual[year]),
+                    "n_pixels": n_pixels,
+                    "n_months": int(cluster_monthly[str(year)].notna().sum()),
+                })
+            
+        except Exception as e:
+            print(f"    STL decomposition failed: {e}")
+            continue
+    
+    metrics_df = pd.DataFrame(metrics_records)
+    return metrics_df, decomposition_results
 
+
+def compute_temporal_trends(metrics_df, method_name, cluster_labels, lat_sel, lon_sel):
+    """
+    Compute trends on background, seasonal amplitude, and peak metrics.
+    """
+    unique_clusters = sorted(metrics_df["cluster"].unique())
+    trend_records = []
+    
+    for cl in unique_clusters:
+        cl_df = metrics_df[metrics_df["cluster"] == cl].sort_values("year")
+        if len(cl_df) < 4:
+            print(f"  Cluster {cl}: only {len(cl_df)} years, need at least 4")
+            continue
+        
         cl_lat = lat_sel[cluster_labels == cl]
         cl_lon = lon_sel[cluster_labels == cl]
-
-        for metric in ["bg_mean", "peak_mean", "integrated_chl"]:
-            y = cl_df[metric]
-            x = cl_df["year"].astype(float)
-
-            ts = theil_sen_with_ci(y, x=x)
-            mk = mann_kendall(y, x=x)
-
+        
+        # Compute trends on each metric
+        for metric in ["background_mean", "seasonal_amplitude", "peak_mean"]:
+            y = cl_df[metric].values
+            x = cl_df["year"].astype(float).values
+            
+            # Remove NaNs
+            valid = ~np.isnan(y)
+            if valid.sum() < 4:
+                print(f"    {metric}: only {valid.sum()} valid years")
+                continue
+            
+            y_valid = y[valid]
+            x_valid = x[valid]
+            
+            ts = theil_sen_with_ci(y_valid, x=x_valid)
+            mk = mann_kendall(y_valid, x=x_valid)
+            
             trend_records.append({
                 "method": method_name,
                 "cluster": int(cl),
                 "metric": metric,
-                "n_years": int(len(cl_df)),
+                "n_years": int(len(y_valid)),
                 "center_lat": float(np.mean(cl_lat)),
                 "center_lon": float(np.mean(cl_lon)),
                 "slope_per_decade": ts["slope_per_decade"],
@@ -233,138 +268,226 @@ def compute_trends(df, method_name, cluster_labels, lat_sel, lon_sel):
                 "mk_trend": mk["trend"],
                 "stars": p_value_to_stars(mk["p_value"]),
             })
-
+    
     return pd.DataFrame(trend_records)
 
 
-print("\n--- Computing per-cluster yearly metrics (HDBSCAN-PCA) ---")
+# --- Compute temporal background for HDBSCAN ---
+print("\n--- Computing temporal background (HDBSCAN-PCA) ---")
 t0 = time.time()
-hdbscan_metrics = compute_cluster_yearly_metrics(
-    chl, lat_sel, lon_sel, hdbscan_labels, years, pixel_area, PERCENTILE,
-    ys_idx, xs_idx,
-)
+if len(np.unique(hdbscan_labels[hdbscan_labels >= 0])) == 0:
+    print("HDBSCAN-PCA found 0 clusters. Skipping temporal analysis.")
+    hdbscan_metrics = pd.DataFrame()
+    hdbscan_decomp = {}
+else:
+    hdbscan_metrics, hdbscan_decomp = compute_cluster_temporal_background(
+        chl, hdbscan_labels, lat_sel, lon_sel, ys_idx, xs_idx, periods
+    )
 print(f"Done: {time.time() - t0:.1f}s")
 print(f"Records: {len(hdbscan_metrics)}")
-hdbscan_metrics.to_csv(f"results/09_cluster_metrics_hdbscan_P{PERCENTILE}.csv", index=False)
-print(f"Saved: results/09_cluster_metrics_hdbscan_P{PERCENTILE}.csv")
+if len(hdbscan_metrics) > 0:
+    hdbscan_metrics.to_csv(f"results/09_cluster_metrics_hdbscan_P{PERCENTILE}.csv", index=False)
+    print(f"Saved: results/09_cluster_metrics_hdbscan_P{PERCENTILE}.csv")
 
-print("\n--- Computing per-cluster yearly metrics (K-means) ---")
+# --- Compute temporal background for K-means ---
+print("\n--- Computing temporal background (K-means) ---")
 t0 = time.time()
-kmeans_metrics = compute_cluster_yearly_metrics(
-    chl, lat_sel, lon_sel, kmeans_labels, years, pixel_area, PERCENTILE,
-    ys_idx, xs_idx,
+kmeans_metrics, kmeans_decomp = compute_cluster_temporal_background(
+    chl, kmeans_labels, lat_sel, lon_sel, ys_idx, xs_idx, periods
 )
 print(f"Done: {time.time() - t0:.1f}s")
 print(f"Records: {len(kmeans_metrics)}")
-kmeans_metrics.to_csv(f"results/09_cluster_metrics_kmeans_P{PERCENTILE}.csv", index=False)
-print(f"Saved: results/09_cluster_metrics_kmeans_P{PERCENTILE}.csv")
+if len(kmeans_metrics) > 0:
+    kmeans_metrics.to_csv(f"results/09_cluster_metrics_kmeans_P{PERCENTILE}.csv", index=False)
+    print(f"Saved: results/09_cluster_metrics_kmeans_P{PERCENTILE}.csv")
 
+TREND_COLUMNS = ["method", "cluster", "metric", "n_years", "center_lat", "center_lon",
+                 "slope_per_decade", "slope_lo_per_decade", "slope_hi_per_decade",
+                 "slope_pct_per_decade", "intercept", "intercept_at_x0",
+                 "mk_tau", "mk_p", "mk_q", "mk_trend", "stars", "fdr_stars"]
+
+# --- Compute trends (HDBSCAN-PCA and K-means) ---
 print("\n--- Trend analysis (HDBSCAN-PCA) ---")
-if len(hdbscan_metrics) == 0 or "cluster" not in hdbscan_metrics.columns:
-    print("HDBSCAN-PCA found 0 clusters. Skipping trend analysis.")
-    hdbscan_trends = pd.DataFrame(columns=["method", "cluster", "metric", "n_years", 
-                                            "center_lat", "center_lon", "slope_per_decade",
-                                            "slope_lo_per_decade", "slope_hi_per_decade",
-                                            "slope_pct_per_decade", "intercept", "intercept_at_x0",
-                                            "mk_tau", "mk_p", "mk_trend", "stars"])
+if len(hdbscan_metrics) == 0:
+    print("No metrics computed. Skipping trend analysis.")
+    hdbscan_trends = pd.DataFrame(columns=TREND_COLUMNS)
 else:
-    hdbscan_trends = compute_trends(hdbscan_metrics, "HDBSCAN-PCA", hdbscan_labels, lat_sel, lon_sel)
-hdbscan_trends.to_csv(f"results/09_cluster_trends_hdbscan_P{PERCENTILE}.csv", index=False)
-print(f"Saved: results/09_cluster_trends_hdbscan_P{PERCENTILE}.csv")
-if len(hdbscan_trends) > 0:
-    print(hdbscan_trends[["cluster", "metric", "slope_per_decade", "mk_p", "stars"]].to_string(index=False))
+    hdbscan_trends = compute_temporal_trends(hdbscan_metrics, "HDBSCAN-PCA", hdbscan_labels, lat_sel, lon_sel)
 
 print("\n--- Trend analysis (K-means) ---")
-kmeans_trends = compute_trends(kmeans_metrics, "K-means", kmeans_labels, lat_sel, lon_sel)
-kmeans_trends.to_csv(f"results/09_cluster_trends_kmeans_P{PERCENTILE}.csv", index=False)
-print(f"Saved: results/09_cluster_trends_kmeans_P{PERCENTILE}.csv")
-print(kmeans_trends[["cluster", "metric", "slope_per_decade", "mk_p", "stars"]].to_string(index=False))
+kmeans_trends = compute_temporal_trends(kmeans_metrics, "K-means", kmeans_labels, lat_sel, lon_sel)
+hdbscan_trends = hdbscan_trends.reindex(columns=TREND_COLUMNS)
+kmeans_trends = kmeans_trends.reindex(columns=TREND_COLUMNS)
 
-print("\n--- Generating trend maps ---")
-for method, labels, trends_df in [
-    ("hdbscan", hdbscan_labels, hdbscan_trends),
-    ("kmeans", kmeans_labels, kmeans_trends),
-]:
-    if len(trends_df) == 0:
-        print(f"Skipping {method.upper()} - no clusters found.")
-        continue
-    for metric in ["bg_mean", "peak_mean", "integrated_chl"]:
-        metric_trends = trends_df[trends_df["metric"] == metric]
-        if len(metric_trends) == 0:
-            continue
+# --- FDR (Benjamini-Hochberg) ---
+# Family = every trend test of this percentile (both methods, all clusters,
+# all metrics). For a correction across percentiles, pool the
+# results/09_cluster_trends_*_P*.csv files and apply fdr_bh to mk_p again.
+_all = pd.concat([hdbscan_trends, kmeans_trends], ignore_index=True)
+_q = fdr_bh(_all["mk_p"].values) if len(_all) else np.array([])
+n_h = len(hdbscan_trends)
+for _df, _qq in [(hdbscan_trends, _q[:n_h]), (kmeans_trends, _q[n_h:])]:
+    _df["mk_q"] = _qq
+    _df["fdr_stars"] = [p_value_to_stars(q) for q in _qq]
+print(f"\nFDR (BH) over {len(_all)} tests at P{PERCENTILE}: "
+      f"{int(np.sum(_q < 0.05))} with q < 0.05 (vs {int(np.sum(_all['mk_p'] < 0.05))} with p < 0.05)")
 
-        metric_labels = {
-            "bg_mean": "Background Chl-a",
-            "peak_mean": "Peak Chl-a",
-            "integrated_chl": "Integrated Peak Chl-a",
-        }
-        plot_cluster_trend_map(
-            lon, lat, chl_clim,
-            lat_sel, lon_sel, labels,
-            metric_trends,
-            metric=metric,
-            title=f"{method.upper()} — {metric_labels[metric]} Trend (P{PERCENTILE})",
-            savepath=f"figures/09_trend_map_{method}_{metric}_P{PERCENTILE}.png",
-        )
-        print(f"Saved: figures/09_trend_map_{method}_{metric}_P{PERCENTILE}.png")
+for _name, _df in [("hdbscan", hdbscan_trends), ("kmeans", kmeans_trends)]:
+    _df.to_csv(f"results/09_cluster_trends_{_name}_P{PERCENTILE}.csv", index=False)
+    print(f"Saved: results/09_cluster_trends_{_name}_P{PERCENTILE}.csv")
+    if len(_df) > 0:
+        print(_df[["cluster", "metric", "slope_per_decade", "mk_p", "mk_q", "fdr_stars"]].to_string(index=False))
 
-print("\n--- Per-cluster time series plots ---")
-for method, metrics_df, trends_df in [
-    ("hdbscan", hdbscan_metrics, hdbscan_trends),
-    ("kmeans", kmeans_metrics, kmeans_trends),
-]:
-    if len(metrics_df) == 0 or len(trends_df) == 0:
-        print(f"Skipping {method.upper()} - no clusters or trends.")
-        continue
-    for metric in ["bg_mean", "peak_mean", "integrated_chl"]:
-        fig, ax = plt.subplots(figsize=(3.5, 2.0))
-        cl_df = metrics_df[metrics_df["metric"] == metric] if "metric" in metrics_df.columns else metrics_df
-        unique_cls = sorted(metrics_df["cluster"].unique())
-
-        for cl in unique_cls:
-            cl_data = metrics_df[metrics_df["cluster"] == cl].sort_values("year")
-            color = CLUSTER_COLORS[int(cl) % len(CLUSTER_COLORS)]
-            ax.plot(
-                cl_data["year"], cl_data[metric],
-                "o-", color=color, markersize=2.5, linewidth=0.5,
-                markerfacecolor="white", markeredgewidth=0.4,
-                markeredgecolor=color, label=f"C{cl}",
-            )
-
-            cl_trend = trends_df[(trends_df["cluster"] == cl) & (trends_df["metric"] == metric)]
-            if not cl_trend.empty:
-                tr = cl_trend.iloc[0]
-                trend_line = tr["intercept"] + tr["slope_per_decade"] / 10.0 * cl_data["year"].values
-                ax.plot(cl_data["year"], trend_line, "--", color=color,
-                        linewidth=0.4, alpha=0.6)
-
-        metric_labels = {
-            "bg_mean": "Background Chl-a (mg m⁻³)",
-            "peak_mean": "Peak Chl-a (mg m⁻³)",
-            "integrated_chl": "Integrated Peak Chl-a (mg km² m⁻³)",
-        }
-        ax.set_ylabel(metric_labels[metric], fontsize=6)
-        ax.set_xlabel("Year", fontsize=6)
-        ax.set_title(f"{method.upper()} — P{PERCENTILE}", fontsize=7)
-        ax.legend(frameon=False, fontsize=5)
+# --- Plotting functions ---
+def plot_decomposition_components(
+    decomp_dict, cluster_id, method_name, percentile, savepath=None
+):
+    """Plot STL decomposition components for a cluster."""
+    fig, axes = plt.subplots(4, 1, figsize=(7.2, 6), sharex=True)
+    
+    time_idx = decomp_dict["time"]
+    
+    # Original series
+    axes[0].plot(time_idx, decomp_dict["original"], linewidth=0.8, color="#3b6992")
+    axes[0].set_ylabel("Original Chl-a", fontsize=6)
+    axes[0].set_title(f"{method_name} — Cluster {cluster_id} STL Decomposition (P{percentile})", fontsize=7)
+    
+    # Trend component
+    axes[1].plot(time_idx, decomp_dict["trend"], linewidth=0.8, color="#d55e00")
+    axes[1].set_ylabel("Trend", fontsize=6)
+    
+    # Seasonal component
+    axes[2].plot(time_idx, decomp_dict["seasonal"], linewidth=0.8, color="#009e73")
+    axes[2].set_ylabel("Seasonal", fontsize=6)
+    
+    # Background (trend + residual)
+    axes[3].plot(time_idx, decomp_dict["background"], linewidth=0.8, color="#7f4f9a")
+    axes[3].set_ylabel("Background", fontsize=6)
+    axes[3].set_xlabel("Time", fontsize=6)
+    
+    for ax in axes:
         ax.tick_params(labelsize=5)
-        plt.tight_layout()
-        fig.savefig(f"figures/09_timeseries_{method}_{metric}_P{PERCENTILE}.png",
-                    dpi=300, bbox_inches="tight")
-        plt.close(fig)
-        print(f"Saved: figures/09_timeseries_{method}_{metric}_P{PERCENTILE}.png")
+    
+    plt.tight_layout()
+    if savepath:
+        fig.savefig(savepath, dpi=300, bbox_inches="tight")
+        print(f"Saved: {savepath}")
+    plt.close(fig)
 
+
+def plot_background_vs_seasonal_trends(
+    metrics_df, trends_df, method_name, percentile
+):
+    """Plot background and seasonal amplitude trends for all clusters."""
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.5), sharex=True)
+    
+    unique_cls = sorted(metrics_df["cluster"].unique())
+    
+    # Left panel: Background trend
+    for cl in unique_cls:
+        cl_data = metrics_df[metrics_df["cluster"] == cl].sort_values("year")
+        color = CLUSTER_COLORS[int(cl) % len(CLUSTER_COLORS)]
+        axes[0].plot(
+            cl_data["year"], cl_data["background_mean"],
+            "o-", color=color, markersize=2.5, linewidth=0.5,
+            markerfacecolor="white", markeredgewidth=0.4,
+            markeredgecolor=color, label=f"C{cl}",
+        )
+        
+        cl_trend = trends_df[(trends_df["cluster"] == cl) & (trends_df["metric"] == "background_mean")]
+        if not cl_trend.empty:
+            tr = cl_trend.iloc[0]
+            trend_line = tr["intercept"] + tr["slope_per_decade"] / 10.0 * cl_data["year"].values
+            axes[0].plot(cl_data["year"], trend_line, "--", color=color,
+                        linewidth=0.4, alpha=0.6)
+    
+    axes[0].set_ylabel("Background Chl-a (mg m⁻³)", fontsize=6)
+    axes[0].set_xlabel("Year", fontsize=6)
+    axes[0].set_title(f"Background Trend (P{percentile})", fontsize=7)
+    axes[0].legend(frameon=False, fontsize=5)
+    axes[0].tick_params(labelsize=5)
+    
+    # Right panel: Seasonal amplitude trend
+    for cl in unique_cls:
+        cl_data = metrics_df[metrics_df["cluster"] == cl].sort_values("year")
+        color = CLUSTER_COLORS[int(cl) % len(CLUSTER_COLORS)]
+        axes[1].plot(
+            cl_data["year"], cl_data["seasonal_amplitude"],
+            "o-", color=color, markersize=2.5, linewidth=0.5,
+            markerfacecolor="white", markeredgewidth=0.4,
+            markeredgecolor=color, label=f"C{cl}",
+        )
+        
+        cl_trend = trends_df[(trends_df["cluster"] == cl) & (trends_df["metric"] == "seasonal_amplitude")]
+        if not cl_trend.empty:
+            tr = cl_trend.iloc[0]
+            trend_line = tr["intercept"] + tr["slope_per_decade"] / 10.0 * cl_data["year"].values
+            axes[1].plot(cl_data["year"], trend_line, "--", color=color,
+                        linewidth=0.4, alpha=0.6)
+    
+    axes[1].set_ylabel("Seasonal Amplitude (mg m⁻³)", fontsize=6)
+    axes[1].set_xlabel("Year", fontsize=6)
+    axes[1].set_title(f"Seasonal Amplitude Trend (P{percentile})", fontsize=7)
+    axes[1].legend(frameon=False, fontsize=5)
+    axes[1].tick_params(labelsize=5)
+    
+    plt.tight_layout()
+    savepath = f"figures/P{percentile}/09_background_vs_seasonal_{method_name}_P{percentile}.png"
+    fig.savefig(savepath, dpi=300, bbox_inches="tight")
+    print(f"Saved: {savepath}")
+    plt.close(fig)
+
+
+# --- Generate plots ---
+print("\n--- Generating decomposition plots ---")
+
+# Plot STL decomposition for each cluster (HDBSCAN)
+if len(hdbscan_decomp) > 0:
+    for cl, decomp in hdbscan_decomp.items():
+        plot_decomposition_components(
+            decomp, cl, "HDBSCAN-PCA", PERCENTILE,
+            savepath=f"figures/P{PERCENTILE}/09_decomposition_hdbscan_cluster{cl}_P{PERCENTILE}.png"
+        )
+
+# Plot STL decomposition for each cluster (K-means)
+if len(kmeans_decomp) > 0:
+    for cl, decomp in kmeans_decomp.items():
+        plot_decomposition_components(
+            decomp, cl, "K-means", PERCENTILE,
+            savepath=f"figures/P{PERCENTILE}/09_decomposition_kmeans_cluster{cl}_P{PERCENTILE}.png"
+        )
+
+# --- Background vs seasonal trends ---
+print("\n--- Background vs seasonal trend plots ---")
+
+if len(hdbscan_metrics) > 0 and len(hdbscan_trends) > 0:
+    plot_background_vs_seasonal_trends(
+        hdbscan_metrics, hdbscan_trends, "hdbscan", PERCENTILE
+    )
+
+if len(kmeans_metrics) > 0 and len(kmeans_trends) > 0:
+    plot_background_vs_seasonal_trends(
+        kmeans_metrics, kmeans_trends, "kmeans", PERCENTILE
+    )
+
+# --- Summary ---
 print("\n=== SUMMARY ===")
 print(f"\nHDBSCAN-PCA (P{PERCENTILE}):")
-for _, row in hdbscan_trends.iterrows():
-    print(f"  Cluster {int(row['cluster'])} — {row['metric']}: "
-          f"{row['slope_per_decade']:.3g}/decade "
-          f"(MK p={row['mk_p']:.3f}, {row['stars']})")
+if len(hdbscan_trends) > 0:
+    for _, row in hdbscan_trends.iterrows():
+        print(f"  Cluster {int(row['cluster'])} — {row['metric']}: "
+              f"{row['slope_per_decade']:.3g}/decade "
+              f"(MK p={row['mk_p']:.3f}, {row['stars']}; FDR q={row['mk_q']:.3f}, {row['fdr_stars']})")
+else:
+    print("  No clusters found")
 
 print(f"\nK-means (P{PERCENTILE}):")
-for _, row in kmeans_trends.iterrows():
-    print(f"  Cluster {int(row['cluster'])} — {row['metric']}: "
-          f"{row['slope_per_decade']:.3g}/decade "
-          f"(MK p={row['mk_p']:.3f}, {row['stars']})")
+if len(kmeans_trends) > 0:
+    for _, row in kmeans_trends.iterrows():
+        print(f"  Cluster {int(row['cluster'])} — {row['metric']}: "
+              f"{row['slope_per_decade']:.3g}/decade "
+              f"(MK p={row['mk_p']:.3f}, {row['stars']}; FDR q={row['mk_q']:.3f}, {row['fdr_stars']})")
+else:
+    print("  No clusters computed")
 
 print("\nStep 9 complete.")

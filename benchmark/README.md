@@ -6,19 +6,68 @@ This report summarises the benchmark analyses run in ``benchmark/``.
 
 Inter-annual stability of the threshold value and the patch area:
 
-| definition                | metric       | mean       | std       | cv    | min        | max        | range      | n  |
-|---------------------------|--------------|------------|-----------|-------|------------|------------|------------|----|
-| A_relative_peak_threshold | threshold_85 | 47.582     | 10.304    | 0.217 | 25.468     | 65.899     | 40.431     | 24 |
-| A_relative_peak_area      | area_km2_85  | 33.836     | 16.792    | 0.496 | 15.790     | 82.471     | 66.680     | 24 |
-| B1_pooled_threshold       | threshold_85 | 4.448      | 0.469     | 0.105 | 3.629      | 5.999      | 2.369      | 24 |
-| B1_pooled_area            | area_km2_85  | 127031.506 | 695.018   | 0.005 | 125219.844 | 128114.578 | 2894.734   | 24 |
-| B2_pixel_clim_threshold   | threshold_85 | 1.596      | 0.000     | 0.000 | 1.596      | 1.596      | 0.000      | 24 |
-| B2_pixel_clim_area        | area_km2_85  | 107218.010 | 62854.711 | 0.586 | 22073.834  | 293092.969 | 271019.135 | 24 |
+| definition                | metric       | mean      | std      | cv    | min       | max       | range     | n  |
+|---------------------------|--------------|-----------|----------|-------|-----------|-----------|-----------|----|
+| B0_fixed_clim_threshold   | threshold_85 | 8.263     | 0.000    | 0.000 | 8.263     | 8.263     | 0.000     | 24 |
+| B0_fixed_clim_area        | area_km2_85  | 30079.267 | 8134.035 | 0.270 | 19512.630 | 53772.387 | 34259.757 | 24 |
+| A_relative_peak_threshold | threshold_85 | 22.369    | 3.682    | 0.165 | 16.185    | 29.188    | 13.003    | 24 |
+| A_relative_peak_area      | area_km2_85  | 144.897   | 175.452  | 1.211 | 21.465    | 751.324   | 729.859   | 24 |
+| B1_pooled_threshold       | threshold_85 | 9.150     | 0.811    | 0.089 | 8.032     | 11.039    | 3.006     | 24 |
+| B1_pooled_area            | area_km2_85  | 21380.169 | 0.039    | 0.000 | 21380.101 | 21380.257 | 0.156     | 24 |
+| B2_pixel_clim_threshold   | threshold_85 | 10.140    | 0.000    | 0.000 | 10.140    | 10.140    | 0.000     | 24 |
+| B2_pixel_clim_area        | area_km2_85  | 4662.587  | 5046.789 | 1.082 | 622.510   | 21637.714 | 21015.204 | 24 |
 
-* Lowest threshold CV: **B2_pixel_clim_threshold**
+* Lowest threshold CV: **B0_fixed_clim_threshold**
 * Lowest area CV: **B1_pooled_area**
 
-**Interpretation**: definition A (0.85×annual peak) produces very high, variable thresholds and a tiny patch area; definition B2 (per-pixel climatology) has a stable *summary* threshold but the derived area is highly variable.  Definition **B1 (pooled percentile)** gives both a stable threshold and a stable area, so it is the most reproducible choice for the manuscript.
+**Interpretation**: B1 (pooled percentile per year) selects ~15 % of the domain every year *by construction*, so its near-zero area CV is not evidence of robustness and its area trend is ~0 by design; it is only informative for shape metrics (n_patches, largest patch).  B0 (fixed P85 of the long-term mean) keeps one threshold for the whole record, so the area can expand or contract.  A (0.85×annual peak) is driven by a single pixel and yields a tiny area; B2 compares annual means with percentiles of individual 8-day values and gives a small, highly variable area.
+
+### Trends of patch metrics per definition (P85 active-domain mask)
+
+| definition      | metric                | n  | mean      | slope_per_decade | slope_pct_per_decade | mk_p  |
+|-----------------|-----------------------|----|-----------|------------------|----------------------|-------|
+| B0_fixed_clim   | threshold_85          | 24 | 8.263     | 0.000            | 0.000                | 1.000 |
+| B0_fixed_clim   | area_km2_85           | 24 | 30079.267 | 2039.145         | 6.952                | 0.385 |
+| B0_fixed_clim   | mean_chl_85           | 24 | 10.718    | -0.355           | -3.325               | 0.056 |
+| B0_fixed_clim   | n_patches_85          | 24 | 109.375   | 4.306            | 3.932                | 0.471 |
+| B0_fixed_clim   | largest_patch_area_85 | 24 | 10996.878 | -2457.881        | -23.463              | 0.070 |
+| A_relative_peak | threshold_85          | 24 | 22.369    | 1.739            | 8.019                | 0.130 |
+| A_relative_peak | area_km2_85           | 24 | 144.897   | -34.405          | -53.425              | 0.130 |
+| A_relative_peak | mean_chl_85           | 24 | 25.078    | 2.544            | 10.119               | 0.078 |
+| A_relative_peak | n_patches_85          | 24 | 4.208     | -0.909           | -30.303              | 0.156 |
+| A_relative_peak | largest_patch_area_85 | 24 | 53.666    | -0.003           | -0.010               | 0.148 |
+| B1_pooled       | threshold_85          | 24 | 9.150     | 0.091            | 1.016                | 0.710 |
+| B1_pooled       | area_km2_85           | 24 | 21380.169 | 0.007            | 0.000                | 0.862 |
+| B1_pooled       | mean_chl_85           | 24 | 11.519    | -0.234           | -2.040               | 0.637 |
+| B1_pooled       | n_patches_85          | 24 | 99.750    | 6.235            | 6.598                | 0.372 |
+| B1_pooled       | largest_patch_area_85 | 24 | 8071.244  | -2880.062        | -37.217              | 0.002 |
+| B2_pixel_clim   | threshold_85          | 24 | 10.140    | 0.000            | 0.000                | 1.000 |
+| B2_pixel_clim   | area_km2_85           | 24 | 4662.587  | 472.645          | 16.250               | 0.264 |
+| B2_pixel_clim   | mean_chl_85           | 24 | 10.053    | 0.207            | 2.041                | 0.413 |
+
+### Trends of patch metrics per definition (full valid field)
+
+| definition      | metric                | n  | mean       | slope_per_decade | slope_pct_per_decade | mk_p  |
+|-----------------|-----------------------|----|------------|------------------|----------------------|-------|
+| B0_fixed_clim   | threshold_85          | 24 | 0.583      | 0.000            | 0.000                | 1.000 |
+| B0_fixed_clim   | area_km2_85           | 24 | 664943.608 | -1287.805        | -0.196               | 0.941 |
+| B0_fixed_clim   | mean_chl_85           | 24 | 2.737      | 0.014            | 0.506                | 0.710 |
+| B0_fixed_clim   | n_patches_85          | 24 | 215.042    | 44.702           | 21.966               | 0.002 |
+| B0_fixed_clim   | largest_patch_area_85 | 24 | 582964.209 | -10580.676       | -1.767               | 0.673 |
+| A_relative_peak | threshold_85          | 24 | 22.369     | 1.739            | 8.019                | 0.130 |
+| A_relative_peak | area_km2_85           | 24 | 144.897    | -34.405          | -53.425              | 0.130 |
+| A_relative_peak | mean_chl_85           | 24 | 25.078     | 2.544            | 10.119               | 0.078 |
+| A_relative_peak | n_patches_85          | 24 | 4.208      | -0.909           | -30.303              | 0.156 |
+| A_relative_peak | largest_patch_area_85 | 24 | 53.666     | -0.003           | -0.010               | 0.148 |
+| B1_pooled       | threshold_85          | 24 | 0.547      | -0.007           | -1.368               | 0.823 |
+| B1_pooled       | area_km2_85           | 24 | 703333.809 | 0.062            | 0.000                | 0.224 |
+| B1_pooled       | mean_chl_85           | 24 | 2.596      | 0.094            | 3.691                | 0.286 |
+| B1_pooled       | n_patches_85          | 24 | 225.250    | 25.692           | 12.322               | 0.078 |
+| B1_pooled       | largest_patch_area_85 | 24 | 621112.895 | -12458.758       | -2.005               | 0.018 |
+| B2_pixel_clim   | threshold_85          | 24 | 0.289      | 0.000            | 0.000                | 1.000 |
+| B2_pixel_clim   | area_km2_85           | 24 | 253350.600 | 13127.039        | 7.032                | 0.785 |
+| B2_pixel_clim   | mean_chl_85           | 24 | 1.654      | 0.077            | 5.411                | 0.823 |
+
 
 ## 2. MODIS-Aqua: 8-day vs monthly aggregation
 
@@ -93,7 +142,7 @@ Correlation, bias and trends for the common period:
 
 ## 4. Recommendation for the manuscript
 
-* **85 % threshold**: use the **pooled percentile** definition (B1).  It yields a stable climatological reference, a stable patch-area time series, and is reproducible across products.  The peak-relative definition (A) is dominated by single-pixel annual maxima and gives very high, variable thresholds; the per-pixel climatology (B2) gives a stable *summary* threshold but a highly variable area.
+* **85 % threshold**: use the **fixed climatological threshold (B0)** on the full valid field as the primary definition (area, intensity and fragmentation can all change), and the **pooled percentile (B1)** only for shape metrics.  A is dominated by single-pixel annual maxima; B2 mixes annual means with 8-day percentiles.
 * **Temporal resolution**: keep the primary analysis at **native 8-day resolution**.  Monthly aggregation dampens short-lived blooms, but the headline P99 fragmentation/contraction signal remains qualitatively similar.
 * **Product inter-comparison**: ESA-CCI v6.0 and MODIS-Aqua show low-to-moderate Pearson correlations for most area metrics, with ESA-CCI systematically reporting larger high-Chl areas and stronger negative area trends.  Peak intensity is only moderately correlated (r≈0.28).  Report both products and highlight where trends diverge.
 

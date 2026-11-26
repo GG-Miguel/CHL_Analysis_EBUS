@@ -8,6 +8,9 @@ Per-cluster trend analysis for chlorophyll in the Canarian upwelling region usin
    - HDBSCAN (non-PCA): `min_cluster_size=100`, `min_samples=50`
    - K-means: `k=3`
    - Percentiles: P85, P90, P95, P99
+   - Percentile thresholds are computed over the **full field** (all valid
+     pixels in the CaCLME bbox), not over the P85 active-domain mask, so
+     P90 = top 10 % of the domain (not the top 10 % of the top 15 %).
 
 2. **Background/Peak Separation**: For each cluster and year, applies the percentile threshold method (same as notebook 03):
    - **Background**: values below the percentile threshold

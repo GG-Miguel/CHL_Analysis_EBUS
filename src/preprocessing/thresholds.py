@@ -12,22 +12,29 @@ def pooled_percentile_threshold(chl: xr.DataArray, percentile: float = 85) -> fl
     return float(np.percentile(valid, percentile))
 
 
+def fixed_climatological_thresholds(chl, percentiles) -> dict:
+    """B0 thresholds: percentiles of the long-term mean field (one value per percentile).
+
+    ``chl`` is a (time, y, x) DataArray or array. The same threshold is then
+    applied to every annual-mean map, so the area above it can expand or
+    contract between years (unlike the pooled per-year percentile, B1, which
+    selects ~(100 - p) % of the valid pixels every year by construction).
+    """
+    import warnings
+    vals = chl.values if hasattr(chl, "values") else np.asarray(chl)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        clim = np.nanmean(vals, axis=0)
+    valid = clim[np.isfinite(clim)]
+    if valid.size == 0:
+        return {p: np.nan for p in percentiles}
+    return {p: float(np.percentile(valid, p)) for p in percentiles}
+
+
 def compute_pixel_areas(lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
-    if lat.ndim == 1 and lon.ndim == 2:
-        lat_2d = lat[:, np.newaxis] * np.ones_like(lon)
-    elif lat.ndim == 1 and lon.ndim == 1:
-        lat_2d = lat[:, np.newaxis] * np.ones((len(lat), len(lon)))
-    else:
-        lat_2d = lat
-    lat_rad = np.deg2rad(lat_2d)
-    dlat = np.abs(np.diff(lat_rad, axis=0)).mean()
-    dlon = np.abs(np.diff(lat_rad, axis=1)).mean() if lat_rad.shape[1] > 1 else dlat
-    dlat_deg = np.abs(lat[1] - lat[0]) if len(lat) > 1 else 0.04166
-    dlon_deg = dlat_deg
-    dlat_rad = np.deg2rad(dlat_deg)
-    dlon_rad = np.deg2rad(dlon_deg)
-    area = R_EARTH_KM**2 * np.cos(lat_rad) * dlat_rad * dlon_rad
-    return area
+    """Cell areas in km² (correct for regular and equal-area bin grids)."""
+    from src.preprocessing.masks import compute_pixel_area_2d
+    return compute_pixel_area_2d(lat, lon)
 
 
 def threshold_area_metrics(chl: xr.DataArray, lat: np.ndarray, lon: np.ndarray,

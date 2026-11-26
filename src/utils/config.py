@@ -65,6 +65,11 @@ P85_MASK_FILE = P85_MASK_FILES["CaCLME"]
 P85_MASK_ESA_FILE = MASK_DIR / "p85_mask_esa_grid.nc"
 APPLY_P85_MASK = True
 
+# Valid-pixel mask applied on load (see src.preprocessing.masks.valid_pixel_mask):
+# keep ocean-connected pixels with at least MIN_OBS_FRACTION of time steps observed.
+APPLY_VALID_MASK = True
+MIN_OBS_FRACTION = 0.25
+
 FIGURES_DIR = Path("figures")
 RESULTS_DIR = Path("results")
 NOTEBOOKS_DIR = Path("notebooks")

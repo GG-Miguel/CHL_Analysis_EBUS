@@ -37,6 +37,7 @@ import matplotlib.pyplot as plt
 
 from src.utils.config import DATA_DIR, MODISA_FILE, R_EARTH_KM
 from src.preprocessing.ingestion import load_chlorophyll_dataset
+from src.preprocessing.masks import compute_pixel_area_2d
 from src.models.clustering import (
     compute_seasonal_cycles,
     cluster_seasonal_hdbscan_pca,
@@ -53,7 +54,11 @@ from src.visualization.cluster_plots import (
 )
 
 FILEPATH = DATA_DIR / MODISA_FILE
-ds = load_chlorophyll_dataset(FILEPATH)
+# Percentiles must be computed over the FULL field (all valid pixels in the
+# CaCLME bbox), not over the P85 active-domain mask: with the mask applied,
+# "P90" would be the top 10% of the top 15% (= top 1.5% of the field).
+# Every pixel >= full-field P85 already lies inside the mask, so nothing is lost.
+ds = load_chlorophyll_dataset(FILEPATH, apply_mask=False)
 chl = ds["chl"]
 lat = ds.lat.values
 lon = ds.lon.values
@@ -67,10 +72,8 @@ MIN_SAMPLES = 100
 N_PCA_COMPONENTS = 3
 SEED = 0
 
-dlat_rad = np.deg2rad(np.abs(lat[1] - lat[0])) if len(lat) > 1 else np.deg2rad(0.04166)
-dlon_rad = dlat_rad
-lat_rad = np.deg2rad(lat_2d)
-pixel_area = R_EARTH_KM**2 * np.cos(lat_rad) * dlat_rad * dlon_rad
+# Cell areas from the actual per-row lon spacing (MODIS is an equal-area bin grid)
+pixel_area = compute_pixel_area_2d(lat, lon)
 
 years = np.unique(chl.time.dt.year.values)
 

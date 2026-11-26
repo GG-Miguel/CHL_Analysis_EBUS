@@ -16,6 +16,12 @@ def extract_high_chl_pixels(
     lon: np.ndarray,
     percentile: float = 85,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+    """Select pixels at or above the ``percentile`` of all valid pixels in ``chl_2d``.
+
+    The percentile is taken over every non-NaN pixel of the field passed in,
+    so pass the FULL (unmasked) field: if ``chl_2d`` is already restricted to
+    the P85 active-domain mask, P90 becomes the top 10 % of the top 15 %.
+    """
     valid = ~np.isnan(chl_2d)
     if not valid.any():
         return np.array([]), np.array([]), np.array([]), np.nan
@@ -110,6 +116,8 @@ def compute_cluster_centers(
             mean_lat_rad = np.deg2rad(np.mean(cl_lat))
             dlat_rad = np.deg2rad(dlat)
             dlon_rad = dlat_rad
+            # NOTE: assumes a regular lat/lon grid; on the MODIS equal-area bin
+            # grid pass pixel_area_km2 (constant bin area) instead.
             pix_area = R_EARTH_KM**2 * np.cos(mean_lat_rad) * dlat_rad * dlon_rad
             area = float(np.sum(mask) * pix_area)
 
@@ -128,11 +136,19 @@ def compute_cluster_centers(
     return pd.DataFrame(records).sort_values("center_lat", ascending=False).reset_index(drop=True)
 
 
+def _silhouette(X: np.ndarray, labels: np.ndarray, sample_size: int | None, seed: int) -> float:
+    """Silhouette score, subsampled when there are more than ``sample_size`` points."""
+    if sample_size is not None and len(X) > sample_size:
+        return float(silhouette_score(X, labels, sample_size=sample_size, random_state=seed))
+    return float(silhouette_score(X, labels))
+
+
 def select_optimal_k(
     lat: np.ndarray,
     lon: np.ndarray,
     k_range: range = range(2, 6),
     seed: int = 0,
+    silhouette_sample_size: int | None = 10000,
 ) -> pd.DataFrame:
     coords = np.column_stack([lat, lon])
     scaler = StandardScaler()
@@ -142,7 +158,7 @@ def select_optimal_k(
     for k in k_range:
         km = KMeans(n_clusters=k, n_init=10, random_state=seed)
         labels = km.fit_predict(coords_scaled)
-        sil = silhouette_score(coords_scaled, labels)
+        sil = _silhouette(coords_scaled, labels, silhouette_sample_size, seed)
         records.append({"k": k, "silhouette": sil, "inertia": km.inertia_})
 
     return pd.DataFrame(records)
@@ -313,7 +329,11 @@ def compute_seasonal_cycles(
     lat, lon : np.ndarray
         Coordinate arrays
     percentile : float
-        Only include pixels above this percentile in the mean climatology
+        Only include pixels whose climatological mean is at or above this
+        percentile of all valid pixels in ``chl_da``. Pass the FULL
+        (unmasked) field so the percentile refers to the whole domain; on a
+        field already masked to the P85 active domain, P90 would select the
+        top 10 % of the top 15 % instead of the top 10 % of the field.
     temporal_resolution : str
         "8day" (46 periods/year) or "monthly" (12 periods/year)
 
@@ -359,6 +379,7 @@ def compute_seasonal_cycles(
         groupby = "time.dayofyear"
 
     cycles_list = []
+    kept_periods = []
     for period in periods:
         if temporal_resolution == "monthly":
             period_data = chl_da.sel(time=chl_da.time.dt.month == period)
@@ -370,14 +391,22 @@ def compute_seasonal_cycles(
                      (chl_da.time.dt.dayofyear <= doy_end)
             )
 
+        # Skip periods with no time steps at all (e.g. MODIS 8-day composites are
+        # time-stamped mid-period, DOY 5…357, so period 46 never occurs); an
+        # all-NaN column would otherwise be filled with 0 by _zscore_cycles.
+        if period_data.sizes["time"] == 0:
+            continue
+
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
             period_mean = np.nanmean(period_data.values, axis=0)
 
         period_values = period_mean[ys, xs]
         cycles_list.append(period_values)
+        kept_periods.append(period)
 
     cycles = np.column_stack(cycles_list)
+    periods = np.asarray(kept_periods)
     return cycles, lat_sel, lon_sel, periods, ys, xs
 
 
@@ -579,9 +608,13 @@ def select_optimal_k_seasonal(
     cycles: np.ndarray,
     k_range: range = range(2, 6),
     seed: int = 0,
+    silhouette_sample_size: int | None = 10000,
 ) -> pd.DataFrame:
     """
     Select optimal k for seasonal cycle clustering using silhouette score.
+
+    The silhouette is O(n^2); with more than ``silhouette_sample_size``
+    pixels it is estimated on a random subsample (None = use all pixels).
     """
     cycles_norm = cycles.copy()
     n = cycles.shape[0]
@@ -600,7 +633,7 @@ def select_optimal_k_seasonal(
     for k in k_range:
         km = KMeans(n_clusters=k, n_init=10, random_state=seed)
         labels = km.fit_predict(cycles_norm)
-        sil = silhouette_score(cycles_norm, labels)
+        sil = _silhouette(cycles_norm, labels, silhouette_sample_size, seed)
         records.append({"k": k, "silhouette": sil, "inertia": km.inertia_})
 
     return pd.DataFrame(records)

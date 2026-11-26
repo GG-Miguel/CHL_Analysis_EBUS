@@ -62,8 +62,9 @@ def ensure_dirs() -> None:
 # ---------------------------------------------------------------------------
 # Loading
 # ---------------------------------------------------------------------------
-def load_modis_canary(filepath: Path | str = MODIS_FILE, chunks: dict | None = None) -> xr.Dataset:
-    ds = load_chlorophyll_dataset(filepath, clip=True)
+def load_modis_canary(filepath: Path | str = MODIS_FILE, chunks: dict | None = None,
+                      apply_mask: bool | None = None) -> xr.Dataset:
+    ds = load_chlorophyll_dataset(filepath, clip=True, apply_mask=apply_mask)
     if chunks is not None:
         ds = ds.chunk(chunks)
     return ds
@@ -257,8 +258,12 @@ def compute_annual_metrics(
 
     Parameters
     ----------
-    definition : {"pooled", "relative_peak", "pixel_climatology"}
-        * pooled: per-year threshold = percentile of annual-mean values.
+    definition : {"fixed_climatology", "pooled", "relative_peak", "pixel_climatology"}
+        * fixed_climatology (B0): one threshold for the whole record =
+          percentile of the long-term mean field (all years), applied to
+          every annual-mean map. The area above it is free to change.
+        * pooled (B1): per-year threshold = percentile of annual-mean values
+          (selects ~(100-p) % of valid pixels every year by construction).
         * relative_peak: threshold = 0.85 * max(annual_mean).
         * pixel_climatology: per-pixel threshold = percentile over time;
           metrics are computed against that spatially varying threshold.
@@ -271,6 +276,11 @@ def compute_annual_metrics(
 
     # Pre-compute pixel-area for efficiency
     pixel_area = compute_pixel_areas(lat, lon)
+
+    # B0: fixed threshold from the long-term mean field
+    if definition == "fixed_climatology":
+        clim_mean = np.nanmean(chl.values, axis=0)
+        fixed_thr = {p: float(np.nanpercentile(clim_mean, p)) for p in thresholds}
 
     # For pixel-climatology thresholds
     if definition == "pixel_climatology":
@@ -288,7 +298,16 @@ def compute_annual_metrics(
 
         row: dict = {"year": int(y)}
 
-        if definition == "relative_peak":
+        if definition == "fixed_climatology":
+            for p in thresholds:
+                m = compute_patch_metrics(chl_ann, lat, lon, fixed_thr[p])
+                row[f"threshold_{p}"] = m["threshold"]
+                row[f"area_km2_{p}"] = m["area_km2"]
+                row[f"mean_chl_{p}"] = m["mean_chl"]
+                row[f"n_patches_{p}"] = m["n_patches"]
+                row[f"largest_patch_area_{p}"] = m["largest_patch_area"]
+                row[f"integrated_chl_{p}"] = m["integrated_chl"]
+        elif definition == "relative_peak":
             # Single threshold definition (85 % of annual peak)
             peak = float(np.nanmax(chl_ann))
             t = 0.85 * peak

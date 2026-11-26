@@ -345,11 +345,16 @@ def bootstrap_patch_metrics(
     percentile: float = 85.0,
     n_boot: int = 200,
     seed: int = 0,
+    threshold: float | None = None,
 ) -> dict:
     """
     Bootstrap 95% CIs for the per-year patch metrics derived from a single
     2-D chlorophyll map. Resamples pixels (with replacement) holding the
     pixel-area array fixed.
+
+    If ``threshold`` is given (fixed climatological threshold, B0) it is used
+    as is in every replicate; otherwise the ``percentile`` of each resample
+    is used (pooled per-year percentile, B1).
 
     Returns
     -------
@@ -384,7 +389,7 @@ def bootstrap_patch_metrics(
         idx = rng.integers(0, n_pix, size=n_pix)
         c = chl_v[idx]
         a = area_v[idx]
-        thr = float(np.percentile(c, percentile))
+        thr = float(threshold) if threshold is not None else float(np.percentile(c, percentile))
         mask = c >= thr
         if not mask.any():
             boot_thr[b] = thr

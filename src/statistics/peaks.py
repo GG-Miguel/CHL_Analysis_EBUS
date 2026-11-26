@@ -7,6 +7,11 @@ PCT = 99
 
 
 def annual_peak_metrics(chl: xr.DataArray) -> pd.DataFrame:
+    """Per-year maximum of the per-timestep P99 of ``chl`` (and its date).
+
+    The P99 is taken over every valid pixel of the field passed in, so pass
+    the FULL (unmasked) field for a domain-wide P99.
+    """
     years = np.unique(chl.time.dt.year.values)
     records = []
     for y in years:

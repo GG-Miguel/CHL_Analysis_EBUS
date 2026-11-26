@@ -30,6 +30,8 @@ from src.utils.config import (
     THRESHOLD_PCTS,
 )
 from src.preprocessing.ingestion import load_chlorophyll_dataset
+from src.preprocessing.masks import compute_pixel_area_2d
+from src.preprocessing.thresholds import fixed_climatological_thresholds
 from src.statistics.peaks import annual_peak_metrics
 from src.statistics.significance import (
     mann_kendall,
@@ -43,9 +45,9 @@ FILEPATH = ESA_CCI_DIR / ESA_CCI_FILE
 OUT_PREFIX = "esa_cci"
 
 # ---------------------------------------------------------------------------
-# Load data with ESA-grid P85 mask
+# Load data on the FULL valid field (no P85 mask), same domain as notebook 03
 # ---------------------------------------------------------------------------
-ds = load_chlorophyll_dataset(FILEPATH, mask_path=P85_MASK_ESA_FILE)
+ds = load_chlorophyll_dataset(FILEPATH, apply_mask=False)
 chl = ds["chl"]
 lat = ds.lat.values
 lon = ds.lon.values
@@ -76,12 +78,13 @@ print(f"Saved: results/{OUT_PREFIX}_annual_peaks.csv")
 # ---------------------------------------------------------------------------
 # Multi-threshold patch metrics (pooled percentile per year)
 # ---------------------------------------------------------------------------
-dlat_rad = np.deg2rad(np.abs(lat[1] - lat[0])) if len(lat) > 1 else np.deg2rad(0.04166)
-dlon_rad = dlat_rad
-lat_rad = np.deg2rad(lat_2d)
-pixel_area = R_EARTH_KM**2 * np.cos(lat_rad) * dlat_rad * dlon_rad
+# Cell areas from the actual per-row lon spacing (MODIS is an equal-area bin grid)
+pixel_area = compute_pixel_area_2d(lat, lon)
 
 years = np.unique(chl.time.dt.year.values)
+# B0: fixed thresholds from the ESA-CCI long-term mean (same definition as notebook 03)
+FIXED_THR = fixed_climatological_thresholds(chl, THRESHOLD_PCTS)
+print("ESA-CCI fixed (B0) thresholds:", {p: round(t, 3) for p, t in FIXED_THR.items()})
 records = []
 THRESHOLD_COLORS = {85: "#e8c848", 90: "#c8a830", 95: "#e88a2a", 97.5: "#e85a2a", 99: "#d62728"}
 
@@ -97,7 +100,7 @@ for y in years:
 
     row = {"year": y}
     for p in THRESHOLD_PCTS:
-        t = float(np.percentile(ann_valid, p))
+        t = FIXED_THR[p]
         mask = (chl_ann >= t) & (~np.isnan(chl_ann))
         area = float(np.nansum(pixel_area * mask))
 
@@ -124,7 +127,7 @@ for y in years:
         row[f"n_patches_p{p}"] = n_labels
         row[f"largest_patch_p{p}"] = largest
 
-        boot = bootstrap_patch_metrics(chl_ann, pixel_area, percentile=p, n_boot=200, seed=0)
+        boot = bootstrap_patch_metrics(chl_ann, pixel_area, percentile=p, n_boot=200, seed=0, threshold=t)
         row[f"threshold_p{p}_lo"] = boot["threshold"]["lo"]
         row[f"threshold_p{p}_hi"] = boot["threshold"]["hi"]
         row[f"area_km2_p{p}_lo"] = boot["area_km2"]["lo"]
@@ -259,8 +262,8 @@ axes[-2].set_xlabel("Year", fontsize=6)
 axes[-1].set_xlabel("Year", fontsize=6)
 fig.suptitle("MODIS-Aqua vs ESA-CCI v6.0 — P99 metrics", fontsize=7)
 plt.tight_layout()
-plt.savefig("figures/modis_vs_esa_cci_p99_timeseries.png", dpi=300, bbox_inches="tight")
+plt.savefig("figures/comparison/modis_vs_esa_cci_p99_timeseries.png", dpi=300, bbox_inches="tight")
 plt.close(fig)
-print("Saved: figures/modis_vs_esa_cci_p99_timeseries.png")
+print("Saved: figures/comparison/modis_vs_esa_cci_p99_timeseries.png")
 
 print("Step 7 (ESA-CCI validation) complete.")

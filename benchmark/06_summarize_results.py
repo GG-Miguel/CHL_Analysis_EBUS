@@ -78,12 +78,22 @@ def build_summary() -> str:
         lines.append(f"* Lowest area CV: **{best_area}**")
         lines.append("")
         lines.append(
-            "**Interpretation**: definition A (0.85×annual peak) produces very high, "
-            "variable thresholds and a tiny patch area; definition B2 (per-pixel climatology) "
-            "has a stable *summary* threshold but the derived area is highly variable.  "
-            "Definition **B1 (pooled percentile)** gives both a stable threshold and a stable "
-            "area, so it is the most reproducible choice for the manuscript."
+            "**Interpretation**: B1 (pooled percentile per year) selects ~15 % of the domain "
+            "every year *by construction*, so its near-zero area CV is not evidence of "
+            "robustness and its area trend is ~0 by design; it is only informative for shape "
+            "metrics (n_patches, largest patch).  B0 (fixed P85 of the long-term mean) keeps "
+            "one threshold for the whole record, so the area can expand or contract.  "
+            "A (0.85×annual peak) is driven by a single pixel and yields a tiny area; "
+            "B2 compares annual means with percentiles of individual 8-day values and "
+            "gives a small, highly variable area."
         )
+        lines.append("")
+        for suffix, label in [("", "P85 active-domain mask"), ("_full", "full valid field")]:
+            tr = load_or_none(RESULTS_DIR / f"threshold_definition_trends{suffix}.csv")
+            if tr is not None:
+                lines.append(f"### Trends of patch metrics per definition ({label})\n")
+                lines.append(df_to_markdown(format_floats(tr)))
+                lines.append("")
     else:
         lines.append("*Stability table not found.*")
     lines.append("")
@@ -129,12 +139,11 @@ def build_summary() -> str:
     # ------------------------------------------------------------------
     lines.append("## 4. Recommendation for the manuscript\n")
     lines.append(
-        "* **85 % threshold**: use the **pooled percentile** definition (B1).  "
-        "It yields a stable climatological reference, a stable patch-area time series, "
-        "and is reproducible across products.  The peak-relative definition (A) is "
-        "dominated by single-pixel annual maxima and gives very high, variable thresholds; "
-        "the per-pixel climatology (B2) gives a stable *summary* threshold but a highly "
-        "variable area.\n"
+        "* **85 % threshold**: use the **fixed climatological threshold (B0)** on the full "
+        "valid field as the primary definition (area, intensity and fragmentation can all "
+        "change), and the **pooled percentile (B1)** only for shape metrics.  A is "
+        "dominated by single-pixel annual maxima; B2 mixes annual means with 8-day "
+        "percentiles.\n"
         "* **Temporal resolution**: keep the primary analysis at **native 8-day resolution**.  "
         "Monthly aggregation dampens short-lived blooms, but the headline P99 fragmentation/"
         "contraction signal remains qualitatively similar.\n"

@@ -39,7 +39,11 @@ from src.visualization.cluster_plots import (
 )
 
 FILEPATH = DATA_DIR / MODISA_FILE
-ds = load_chlorophyll_dataset(FILEPATH)
+# Percentiles must be computed over the FULL field (all valid pixels in the
+# CaCLME bbox), not over the P85 active-domain mask: with the mask applied,
+# "P90" would be the top 10% of the top 15% (= top 1.5% of the field).
+# Every pixel >= full-field P85 already lies inside the mask, so nothing is lost.
+ds = load_chlorophyll_dataset(FILEPATH, apply_mask=False)
 chl = ds["chl"]
 lat = ds.lat.values
 lon = ds.lon.values

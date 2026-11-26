@@ -8,7 +8,7 @@ Loads the per-year metrics from notebook 03 and runs:
 Produces:
   * results/trend_significance.csv  — wide significance table
   * figures/05_significance_table.png — rendered table
-  * figures/05_trends_p<XX>.png — per-threshold time series with CI bands
+  * figures/P<XX>/05_trends_p<XX>.png — per-threshold time series with CI bands
   * figures/05_trend_bar.png — bar chart with CI error bars + stars
 """
 
@@ -35,6 +35,8 @@ THRESHOLD_COLORS = {85: "#e8c848", 90: "#c8a830", 95: "#e88a2a", 97.5: "#e85a2a"
 
 # --- Compute the significance table (per-decade headline) ---
 value_cols = [f"{m}_p{p}" for m in METRICS_BASE for p in THRESHOLD_PCTS]
+# B1 (pooled per-year percentile) shape metrics, reported alongside B0
+value_cols += [f"{m}_p{p}" for m in ("n_patches_b1", "largest_patch_b1") for p in THRESHOLD_PCTS]
 value_cols = [c for c in value_cols if c in df.columns]
 
 df_trends = trend_summary_table(df, "year", value_cols)
@@ -86,9 +88,10 @@ for p in THRESHOLD_PCTS:
     axes[-1].set_xlabel("Year", fontsize=6)
     fig.suptitle(f"P{p} Threshold Metrics — Theil–Sen Trend (per decade)", fontsize=7)
     plt.tight_layout()
-    fig.savefig(f"figures/05_trends_p{p}.png", dpi=300, bbox_inches="tight")
+    Path(f"figures/P{p}").mkdir(parents=True, exist_ok=True)
+    fig.savefig(f"figures/P{p}/05_trends_p{p}.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
-    print(f"Saved: figures/05_trends_p{p}.png")
+    print(f"Saved: figures/P{p}/05_trends_p{p}.png")
 
 # --- Bar chart of trends with CIs and significance stars ---
 fig, ax = plt.subplots(figsize=(4.8, 2.7))

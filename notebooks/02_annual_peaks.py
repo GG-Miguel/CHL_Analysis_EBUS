@@ -1,6 +1,9 @@
 """
 # 02 — Annual Peak Metrics with Significance
 Uses the 99th percentile per timestep to avoid single-pixel outliers.
+The percentile is taken over the FULL field (all valid pixels in the
+CaCLME bbox), not over the P85 active-domain mask, which would make it
+the top 1 % of the top 15 % of the field.
 Adds Theil–Sen + Mann–Kendall trend tests on both peak intensity
 (`chl_peak`) and peak timing (`peak_doy`, circular variable).
 
@@ -32,7 +35,8 @@ from src.statistics.significance import (
 
 FILEPATH = DATA_DIR / MODISA_FILE
 
-ds = load_chlorophyll_dataset(FILEPATH)
+# Full field (no P85 mask): the P99 must refer to the whole domain.
+ds = load_chlorophyll_dataset(FILEPATH, apply_mask=False)
 chl = ds["chl"]
 years = np.unique(chl.time.dt.year.values)
 print(f"Years: {years[0]} – {years[-1]} ({len(years)} years)")

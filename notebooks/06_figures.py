@@ -18,6 +18,7 @@ import matplotlib.pyplot as plt
 
 from src.utils.config import R_EARTH_KM, DATA_DIR, MODISA_FILE, THRESHOLD_PCTS
 from src.preprocessing.ingestion import load_chlorophyll_dataset
+from src.preprocessing.thresholds import fixed_climatological_thresholds
 from src.visualization.maps import plot_mean_chl_map, plot_patch_overlay
 
 FILEPATH = DATA_DIR / MODISA_FILE
@@ -34,9 +35,12 @@ chl_mean = chl.mean(dim="time").values
 plot_mean_chl_map(lon, lat_2d, chl_mean, savepath="figures/Fig1_mean_map.png")
 print("Saved: figures/Fig1_mean_map.png")
 
-# --- Fig 2: Patch overlays with 4 thresholds ---
+# --- Fig 2: Patch overlays with all thresholds ---
+# Fixed climatological thresholds (B0) over the FULL field, same definition as step 03.
+chl_full = load_chlorophyll_dataset(FILEPATH, apply_mask=False)["chl"]
+FIXED_THR = fixed_climatological_thresholds(chl_full, THRESHOLD_PCTS)
 for ey in [2003, 2010, 2020]:
-    yearly = chl.sel(time=str(ey))
+    yearly = chl_full.sel(time=str(ey))
     vals = yearly.values
     chl_ann = np.nanmean(vals, axis=0)
     ann_valid = chl_ann[~np.isnan(chl_ann)]
@@ -44,7 +48,7 @@ for ey in [2003, 2010, 2020]:
         continue
     masks = []
     for p in THRESHOLD_PCTS:
-        t = float(np.percentile(ann_valid, p))
+        t = FIXED_THR[p]
         mask = (chl_ann >= t) & (~np.isnan(chl_ann))
         masks.append((mask, THRESHOLD_COLORS[p], f"≥ P{p}"))
     plot_patch_overlay(lon, lat_2d, chl_ann, masks, ey, savepath=f"figures/Fig2_patch_{ey}.png")
