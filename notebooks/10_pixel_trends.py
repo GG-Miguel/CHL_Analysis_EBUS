@@ -57,6 +57,7 @@ import cartopy.crs as ccrs
 from src.utils.config import DATA_DIR, MODISA_FILE, ESA_CCI_DIR, ESA_CCI_FILE
 from src.preprocessing.ingestion import load_chlorophyll_dataset
 from src.preprocessing.masks import compute_pixel_area_2d
+from src.preprocessing.regrid import average_to_cells
 from src.statistics.pixel_trends import METRICS, annual_metrics_grid, pixelwise_trends
 from src.statistics.significance import fdr_bh
 from src.visualization.maps import _add_map_basics, _prepare_grid
@@ -96,37 +97,8 @@ Path("results").mkdir(exist_ok=True)
 
 
 def to_cells(vals, lat, lon, area, deg):
-    """Average a (time, y, x) field onto a regular ``deg`` grid over EXTENT.
-
-    A monthly cell value is the mean of its valid native pixels and is kept only
-    if at least MIN_CELL_FRAC of the cell's ocean pixels are valid that month.
-    Returns the cell field, 1-D cell-centre lat/lon and the cell ocean area
-    (sum of native pixel areas).
-    """
-    from scipy import sparse
-    lat2 = np.broadcast_to(lat[:, None], vals.shape[1:]).ravel()
-    lon2 = (lon if lon.ndim == 2 else np.broadcast_to(lon, vals.shape[1:])).ravel()
-    a = area.ravel()
-    ocean = np.isfinite(vals).any(axis=0).ravel() & np.isfinite(lon2) & np.isfinite(a)
-    lat_e = np.arange(EXTENT[2], EXTENT[3] + deg / 2, deg)
-    lon_e = np.arange(EXTENT[0], EXTENT[1] + deg / 2, deg)
-    iy = np.clip(np.floor((lat2[ocean] - EXTENT[2]) / deg).astype(int), 0, lat_e.size - 2)
-    ix = np.clip(np.floor((lon2[ocean] - EXTENT[0]) / deg).astype(int), 0, lon_e.size - 2)
-    ny, nx = lat_e.size - 1, lon_e.size - 1
-    cell = iy * nx + ix
-    A = sparse.csr_matrix((np.ones(cell.size, dtype=np.float32), (cell, np.arange(cell.size))),
-                          shape=(ny * nx, cell.size))
-    v = vals.reshape(vals.shape[0], -1)[:, ocean].T  # (n_pix, n_time)
-    good = np.isfinite(v)
-    sums = A @ np.where(good, v, 0).astype(np.float64)
-    cnt = A @ good.astype(np.float64)
-    tot = np.asarray(A.sum(axis=1)).ravel()[:, None]
-    with np.errstate(all="ignore"):
-        mean = np.where((cnt >= MIN_CELL_FRAC * tot) & (tot > 0), sums / cnt, np.nan)
-    cells = mean.T.reshape(vals.shape[0], ny, nx).astype(np.float32)
-    cell_area = (A @ a[ocean].astype(np.float64)).reshape(ny, nx)
-    cell_area[tot.reshape(ny, nx) == 0] = np.nan
-    return cells, (lat_e[:-1] + deg / 2), (lon_e[:-1] + deg / 2), cell_area
+    """Monthly cell means over EXTENT (see src.preprocessing.regrid.average_to_cells)."""
+    return average_to_cells(vals, lat, lon, area, deg, EXTENT, MIN_CELL_FRAC)
 
 
 def compute_dataset(tag: str) -> xr.Dataset:

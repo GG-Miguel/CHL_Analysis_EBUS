@@ -495,3 +495,24 @@ def fdr_bh(p_values: Iterable, alpha: float = 0.05) -> np.ndarray:
     q = p.copy()
     q[valid_idx] = q_valid
     return q
+
+
+def pettitt_test(y: Iterable) -> dict:
+    """Pettitt (1979) non-parametric test for a single change point in the median.
+
+    Returns {"index": position of the last value before the change (0-based),
+    "U": max |U_t|, "p_value": approximate two-sided p = 2 exp(-6 U^2 / (n^3 + n^2)),
+    "n"}. NaNs are dropped first; ``index`` refers to the cleaned series.
+    """
+    arr = np.asarray(y, dtype=float)
+    arr = arr[~np.isnan(arr)]
+    n = arr.size
+    if n < 4:
+        return {"index": -1, "U": float("nan"), "p_value": float("nan"), "n": n}
+    sgn = np.sign(arr[None, :] - arr[:, None])  # sgn[i, j] = sign(x_j - x_i)
+    # U_t = sum_{i<=t} sum_{j>t} sign(x_i - x_j)
+    U = np.array([-sgn[: t + 1, t + 1:].sum() for t in range(n - 1)])
+    t = int(np.argmax(np.abs(U)))
+    K = float(np.abs(U[t]))
+    p = min(1.0, 2.0 * math.exp(-6.0 * K ** 2 / (n ** 3 + n ** 2)))
+    return {"index": t, "U": K, "p_value": p, "n": n}
