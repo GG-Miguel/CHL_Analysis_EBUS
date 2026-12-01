@@ -7,6 +7,8 @@ Core (always):
 Seasonal-cycle clusters (default on; RUN_SEASONAL_CLUSTER=0 to skip):
   08 clustering for every CLUSTER_PERCENTILES value (single run)
   -> 09 cluster trends, once per percentile (CHL_PERCENTILE=<p>)
+Per-pixel trend maps (default on; RUN_PIXEL_TRENDS=0 to skip):
+  10 MODIS native + 0.25°; with RUN_ESA_CCI=1 also ESA-CCI (2003–2024, 1998–2024)
 Optional:
   RUN_ESA_CCI=1         07 ESA-CCI v6.0 validation (needs the ESA-CCI file)
   RUN_PAPER3=1          paper3 fixed-cluster robustness check (after 08)
@@ -54,6 +56,10 @@ if _flag("RUN_SEASONAL_CLUSTER", "1"):
     if _flag("RUN_PAPER3"):
         STEPS.append(("paper3/cluster_trends_all_percentiles.py",
                       "paper3/cluster_trends_all_percentiles.py", {}))
+if _flag("RUN_PIXEL_TRENDS", "1"):
+    _pix = "modis,modis_025" + (",esa,esa_long,esa_025,esa_long_025" if _flag("RUN_ESA_CCI") else "")
+    STEPS.append(("10_pixel_trends.py", "notebooks/10_pixel_trends.py",
+                  {"PIXEL_TREND_DATASETS": _pix}))
 
 print("Pipeline steps:")
 for i, (label, _, _) in enumerate(STEPS, 1):
