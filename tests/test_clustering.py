@@ -274,3 +274,50 @@ if __name__ == "__main__":
             print(f"  ERROR {t.__name__}: {type(e).__name__}: {e}")
     print(f"\n{passed}/{len(tests)} tests passed")
     sys.exit(0 if passed == len(tests) else 1)
+
+
+# --- harmonic smoothing + GMM (notebook 11) ---------------------------------
+from src.models.clustering import (  # noqa: E402
+    harmonic_smooth_cycles, seasonal_shape_features, cluster_seasonal_gmm, gmm_select_k,
+)
+
+
+def _harmonic_cycles(n=300, seed=0):
+    rng = np.random.default_rng(seed)
+    periods = np.arange(1, 46)
+    doy = (periods - 0.5) * 8 - 0.5
+    w = 2 * np.pi * doy / 365.25
+    # two timing groups (spring vs autumn peak), random amplitude (fold change)
+    phase = np.where(np.arange(n) < n // 2, 2 * np.pi * 100 / 365.25, 2 * np.pi * 280 / 365.25)
+    amp = rng.uniform(0.2, 0.6, n)
+    logc = 0.3 + amp[:, None] * np.cos(w[None, :] - phase[:, None]) + rng.normal(0, 0.02, (n, 45))
+    return 10 ** logc, periods, amp, phase
+
+
+def test_harmonic_smooth_fills_gaps_and_recovers_amplitude():
+    cyc, periods, amp, _ = _harmonic_cycles()
+    cyc[:20, 20:24] = np.nan            # summer gap
+    cyc[-1, :30] = np.nan               # too few valid periods
+    out = harmonic_smooth_cycles(cyc, periods, n_harmonics=3, min_valid=20)
+    assert np.isfinite(out["smooth"][:20, 20:24]).all()          # gaps filled by the fit
+    assert np.isnan(out["smooth"][-1]).all() and out["n_valid"][-1] == 15
+    ok = np.isfinite(out["amplitude"])
+    np.testing.assert_allclose(out["amplitude"][ok], 2 * amp[ok], atol=0.05)
+    assert np.nanmin(out["r2"]) > 0.95
+
+
+def test_amplitude_feature_and_gmm_separate_timing_groups():
+    cyc, periods, amp, phase = _harmonic_cycles()
+    out = harmonic_smooth_cycles(cyc, periods)
+    X, _ = seasonal_shape_features(out["smooth"], out["amplitude"], amplitude_weight=1.0)
+    X0, _ = seasonal_shape_features(out["smooth"])
+    assert X.shape[1] == X0.shape[1] + 1
+    assert np.corrcoef(X[:, -1], amp)[0, 1] > 0.99
+    labels, post, _ = cluster_seasonal_gmm(X0, k=2, seed=0)
+    truth = (phase > phase.min()).astype(int)
+    agree = max((labels == truth).mean(), (labels != truth).mean())
+    assert agree > 0.99
+    np.testing.assert_allclose(post.sum(axis=1), 1.0, atol=1e-9)
+    k_df = gmm_select_k(X0, k_range=range(1, 4), n_init=1)
+    bic = k_df.set_index("k")["bic"]
+    assert bic[2] < bic[1] - 100  # two timing groups clearly beat one

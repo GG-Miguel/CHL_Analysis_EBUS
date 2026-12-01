@@ -33,6 +33,7 @@ so that the same analysis can be extended to a multi-EBUS comparison.
 | 8 | `notebooks/08_seasonal_clustering.py` | full-field `.nc` (no mask) | `results/08_cluster_labels_P{p}.npz`, `figures/P{p}/08_*` | For each percentile in `CLUSTER_PERCENTILES` (P85–P99): selects pixels whose long-term mean ≥ Pxx of the full field, builds 45-period 8-day seasonal cycles and clusters them (HDBSCAN-PCA: 3 PCs, leaf, 500/100; K-means k = 3). **Single source of the clusters.** |
 | 9 | `notebooks/09_cluster_trends.py` (`CHL_PERCENTILE=<p>`) | 08 labels + `.nc` | `results/09_cluster_{metrics,trends}_{hdbscan,kmeans}_P{p}.csv`, `figures/P{p}/09_*` | Per cluster: monthly mean series → per complete year (2003–2024) **background** (mean of the 3 lowest months), **peak** (annual max) and **seasonal amplitude** (peak − background) → Theil–Sen + Mann–Kendall + BH-FDR within the percentile. STL decomposition plotted as a diagnostic. |
 | 10 | `notebooks/10_pixel_trends.py` | MODIS (+ ESA-CCI) `.nc` | `results/10_pixel_trends_{tag}.nc`, `results/10_pixel_trends_regions.csv`, `results/10_pixel_trends_product_comparison.csv`, `figures/pixel_trends/` | Per-pixel (native and 0.25° cells) background / peak / seasonal amplitude / annual mean per complete year (≥ 10 valid months), Theil–Sen + Mann–Kendall per pixel (≥ 15 years), **BH-FDR over each map** (stippling q < 0.05; q < 0.10 also reported, Wilks 2016). Summaries by latitude band inside the upwelling domain (long-term mean ≥ P85) and MODIS vs ESA-CCI agreement on 0.25° cells. |
+| opt. | `notebooks/11_seasonal_clustering_gmm.py` | `.nc` | `results/11_gmm_*`, `figures/P{p}/11_*` | Exploratory alternative to step 8: log10 cycles fitted with 3 annual harmonics (fills empty periods), PCA of the z-scored shape, optionally + seasonal amplitude (log10 peak/trough), Gaussian mixture with k from the BIC elbow; every pixel labelled with a posterior probability; stability and agreement with step 8. |
 | opt. | `paper3/cluster_trends_all_percentiles.py` | `.nc` | `paper3/results/`, `paper3/figures/` | Robustness check: clusters fixed at a reference percentile and reused for all higher percentiles. |
 
 **Running it.** `python run_all.py` (from the repository root) runs steps 1–6, then 8 and 9 (9 once per percentile) and 10. Options:
@@ -44,6 +45,7 @@ so that the same analysis can be extended to a multi-EBUS comparison.
 | `RUN_ESA_CCI=1` | add step 7 and the ESA-CCI maps of step 10 (needs the ESA-CCI file) |
 | `RUN_PAPER3=1` | add the paper3 robustness check (after 8) |
 | `RUN_SPATIAL_CLUSTER=1` | legacy per-year spatial clustering (`notebooks/07_cluster_analysis.py`) |
+| `RUN_GMM=1` | exploratory GMM clustering (`notebooks/11_seasonal_clustering_gmm.py`) |
 
 A single percentile of step 9 can be re-run with `CHL_PERCENTILE=97.5 python notebooks/09_cluster_trends.py`, or all of them with `python run_all_percentile_trends.py`. `notebooks/00_data_cleaning.py` is a stand-alone utility (writes a clipped `*_clean.nc` that the pipeline does not read).
 

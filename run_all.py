@@ -13,6 +13,7 @@ Optional:
   RUN_ESA_CCI=1         07 ESA-CCI v6.0 validation (needs the ESA-CCI file)
   RUN_PAPER3=1          paper3 fixed-cluster robustness check (after 08)
   RUN_SPATIAL_CLUSTER=1 legacy per-year spatial clustering (07_cluster_analysis)
+  RUN_GMM=1             11 exploratory GMM clustering on harmonic-smoothed cycles
 
 00_data_cleaning.py is a stand-alone utility (writes *_clean.nc, not used by
 the pipeline) and is not run here.
@@ -56,6 +57,8 @@ if _flag("RUN_SEASONAL_CLUSTER", "1"):
     if _flag("RUN_PAPER3"):
         STEPS.append(("paper3/cluster_trends_all_percentiles.py",
                       "paper3/cluster_trends_all_percentiles.py", {}))
+if _flag("RUN_GMM"):
+    STEPS.append(("11_seasonal_clustering_gmm.py", "notebooks/11_seasonal_clustering_gmm.py", {}))
 if _flag("RUN_PIXEL_TRENDS", "1"):
     _pix = "modis,modis_025" + (",esa,esa_long,esa_025,esa_long_025" if _flag("RUN_ESA_CCI") else "")
     STEPS.append(("10_pixel_trends.py", "notebooks/10_pixel_trends.py",
