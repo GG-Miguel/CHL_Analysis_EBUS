@@ -17,6 +17,7 @@ import xarray as xr
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.statistics.background import (
+    annual_baseline_metrics,
     annual_percentile_metrics,
     quantile_regression_trends,
 )
@@ -106,6 +107,43 @@ def test_quantile_regression_handles_nans():
     assert len(df) == 1
     assert df.iloc[0]["n"] == 8
 
+
+
+def _monthly(values_by_year):
+    idx, vals = [], []
+    for y, v in values_by_year.items():
+        idx += list(pd.date_range(f"{y}-01-31", periods=len(v), freq="M"))
+        vals += list(v)
+    return pd.Series(vals, index=pd.DatetimeIndex(idx))
+
+
+def test_baseline_is_mean_of_lowest_months_not_annual_mean():
+    cycle = np.array([1, 2, 3, 6, 9, 12, 9, 6, 3, 2, 1.5, 1.2])
+    out = annual_baseline_metrics(_monthly({2010: cycle}), n_low=3)
+    row = out.iloc[0]
+    assert np.isclose(row["background_mean"], (1 + 1.2 + 1.5) / 3)
+    assert np.isclose(row["peak_mean"], 12)
+    assert np.isclose(row["seasonal_amplitude"], 12 - (1 + 1.2 + 1.5) / 3)
+    assert np.isclose(row["annual_mean"], cycle.mean())
+    assert row["background_mean"] < row["annual_mean"]
+
+
+def test_baseline_drops_incomplete_years():
+    full = np.arange(1, 13, dtype=float)
+    s = _monthly({2010: full, 2011: full})
+    s = pd.concat([pd.Series([5.0] * 6, index=pd.date_range("2009-07-31", periods=6, freq="M")), s])
+    out = annual_baseline_metrics(s, min_months=12)
+    assert list(out["year"]) == [2010, 2011]
+    out_all = annual_baseline_metrics(s, min_months=1)
+    assert 2009 in set(out_all["year"])
+
+
+def test_baseline_amplitude_non_negative():
+    rng = np.random.default_rng(1)
+    s = _monthly({y: rng.lognormal(0, 1, 12) for y in range(2003, 2013)})
+    out = annual_baseline_metrics(s)
+    assert len(out) == 10
+    assert (out["seasonal_amplitude"] >= 0).all()
 
 if __name__ == "__main__":
     tests = [

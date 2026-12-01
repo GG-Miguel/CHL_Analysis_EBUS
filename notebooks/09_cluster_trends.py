@@ -5,10 +5,17 @@ Clusters are loaded from notebook 08 (results/08_cluster_labels_P{pct}.npz);
 run 08 first. Select the threshold with CHL_PERCENTILE (default 97.5).
 Trend p-values are FDR-corrected (Benjamini-Hochberg) within each percentile.
 
-For each seasonal-cycle cluster, decompose the cluster's mean time series into:
-- Background: residual after removing seasonal cycle (via STL decomposition)
-- Seasonal: the climatological seasonal component (upwelling signal)
-- Trend: long-term trend component
+For each seasonal-cycle cluster, build the cluster-mean monthly series and
+compute per complete year (all 12 months present):
+- Background: mean of the 3 lowest monthly values (off-season baseline)
+- Peak: annual maximum of the monthly series
+- Seasonal amplitude: peak - background (peak-to-baseline range)
+- Annual mean (reported, not trend-tested)
+
+The earlier definition (annual mean of the STL deseasonalised series,
+trend + residual) is NOT a baseline: the STL seasonal component averages to ~0
+over a year, so it equals the annual mean Chl. STL is still computed and
+plotted to show the trend / seasonal / residual structure.
 
 Compute trends on the background to assess whether baseline productivity
 is changing independent of the seasonal upwelling signal.
@@ -37,6 +44,7 @@ from statsmodels.tsa.seasonal import STL
 from src.utils.config import DATA_DIR, MODISA_FILE, R_EARTH_KM
 from src.preprocessing.ingestion import load_chlorophyll_dataset
 from src.preprocessing.masks import compute_pixel_area_2d
+from src.statistics.background import annual_baseline_metrics
 from src.statistics.significance import theil_sen_with_ci, mann_kendall, p_value_to_stars, fdr_bh
 from src.visualization.cluster_plots import (
     plot_cluster_trend_map,
@@ -59,6 +67,12 @@ _pct = float(os.environ.get("CHL_PERCENTILE", 97.5))
 PERCENTILE = int(_pct) if _pct.is_integer() else _pct
 Path(f"figures/P{PERCENTILE}").mkdir(parents=True, exist_ok=True)
 LABELS_PATH = Path(f"results/08_cluster_labels_P{PERCENTILE}.npz")
+
+# Background = mean of the BACKGROUND_N_LOW lowest monthly values of each year;
+# only years with MIN_MONTHS_PER_YEAR valid months are used (drops the partial
+# years 2002 and 2025, which miss part of the seasonal cycle)
+BACKGROUND_N_LOW = 3
+MIN_MONTHS_PER_YEAR = 12
 
 # Cell areas from the actual per-row lon spacing (MODIS is an equal-area bin grid)
 pixel_area = compute_pixel_area_2d(lat, lon)
@@ -106,11 +120,14 @@ def compute_cluster_temporal_background(
     chl_da, cluster_labels, lat_sel, lon_sel, ys_idx, xs_idx, periods,
 ):
     """
-    For each cluster, construct the mean time series and apply STL decomposition
-    to separate background (trend + residual) from seasonal (upwelling signal).
+    For each cluster, construct the mean monthly time series, compute the
+    annual baseline metrics (see annual_baseline_metrics) and apply STL
+    decomposition for the diagnostic figure.
     
     Returns:
-        metrics_df: DataFrame with annual background, seasonal amplitude, and peak metrics
+        metrics_df: DataFrame with annual background (mean of the
+            BACKGROUND_N_LOW lowest months), seasonal amplitude (peak - background),
+            peak and annual mean, complete years only
         decomposition_results: dict with STL components for each cluster
     """
     unique_clusters = np.unique(cluster_labels)
@@ -174,8 +191,9 @@ def compute_cluster_temporal_background(
             seasonal = result.seasonal
             resid = result.resid
             
-            # Background = trend + residual (everything except seasonal)
-            background = trend + resid
+            # Deseasonalised series (trend + residual); its annual mean equals the
+            # annual mean Chl, so it is plotted for reference only
+            deseasonal = trend + resid
             
             # Store decomposition results
             decomposition_results[cl] = {
@@ -184,30 +202,16 @@ def compute_cluster_temporal_background(
                 "trend": trend.values,
                 "seasonal": seasonal.values,
                 "residual": resid.values,
-                "background": background.values,
+                "deseasonal": deseasonal.values,
             }
             
-            # Compute annual metrics
-            # Background: annual mean of background component
-            bg_annual = background.groupby(background.index.year).mean()
-            
-            # Seasonal amplitude: annual max of seasonal component (peak upwelling signal)
-            seasonal_annual = seasonal.groupby(seasonal.index.year).max()
-            
-            # Peak: annual max of original series (actual peak chlorophyll)
-            peak_annual = cluster_monthly.groupby(cluster_monthly.index.year).max()
-            
-            # Compile annual metrics
-            for year in bg_annual.index:
-                metrics_records.append({
-                    "cluster": int(cl),
-                    "year": int(year),
-                    "background_mean": float(bg_annual[year]),
-                    "seasonal_amplitude": float(seasonal_annual[year]),
-                    "peak_mean": float(peak_annual[year]),
-                    "n_pixels": n_pixels,
-                    "n_months": int(cluster_monthly[str(year)].notna().sum()),
-                })
+            # Annual metrics on complete years (baseline = lowest months)
+            ann = annual_baseline_metrics(
+                cluster_monthly, n_low=BACKGROUND_N_LOW, min_months=MIN_MONTHS_PER_YEAR
+            )
+            ann.insert(0, "cluster", int(cl))
+            ann["n_pixels"] = n_pixels
+            metrics_records.extend(ann.to_dict("records"))
             
         except Exception as e:
             print(f"    STL decomposition failed: {e}")
@@ -360,9 +364,9 @@ def plot_decomposition_components(
     axes[2].plot(time_idx, decomp_dict["seasonal"], linewidth=0.8, color="#009e73")
     axes[2].set_ylabel("Seasonal", fontsize=6)
     
-    # Background (trend + residual)
-    axes[3].plot(time_idx, decomp_dict["background"], linewidth=0.8, color="#7f4f9a")
-    axes[3].set_ylabel("Background", fontsize=6)
+    # Deseasonalised series (trend + residual) -- NOT the background baseline
+    axes[3].plot(time_idx, decomp_dict["deseasonal"], linewidth=0.8, color="#7f4f9a")
+    axes[3].set_ylabel("Trend + resid", fontsize=6)
     axes[3].set_xlabel("Time", fontsize=6)
     
     for ax in axes:
@@ -401,7 +405,7 @@ def plot_background_vs_seasonal_trends(
             axes[0].plot(cl_data["year"], trend_line, "--", color=color,
                         linewidth=0.4, alpha=0.6)
     
-    axes[0].set_ylabel("Background Chl-a (mg m⁻³)", fontsize=6)
+    axes[0].set_ylabel("Background Chl-a (mg m⁻³)\nmean of 3 lowest months", fontsize=6)
     axes[0].set_xlabel("Year", fontsize=6)
     axes[0].set_title(f"Background Trend (P{percentile})", fontsize=7)
     axes[0].legend(frameon=False, fontsize=5)
@@ -425,7 +429,7 @@ def plot_background_vs_seasonal_trends(
             axes[1].plot(cl_data["year"], trend_line, "--", color=color,
                         linewidth=0.4, alpha=0.6)
     
-    axes[1].set_ylabel("Seasonal Amplitude (mg m⁻³)", fontsize=6)
+    axes[1].set_ylabel("Seasonal amplitude (mg m⁻³)\npeak − background", fontsize=6)
     axes[1].set_xlabel("Year", fontsize=6)
     axes[1].set_title(f"Seasonal Amplitude Trend (P{percentile})", fontsize=7)
     axes[1].legend(frameon=False, fontsize=5)

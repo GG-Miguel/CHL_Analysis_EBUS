@@ -57,3 +57,49 @@ def quantile_regression_trends(
             "n": n,
         })
     return pd.DataFrame(records)
+
+
+def annual_baseline_metrics(
+    monthly: pd.Series,
+    n_low: int = 3,
+    min_months: int = 12,
+) -> pd.DataFrame:
+    """Annual baseline, peak and seasonal range of a monthly Chl series.
+
+    background_mean    mean of the ``n_low`` lowest monthly values of the year
+                       (off-season level; more robust than the single minimum,
+                       which one cloudy or anomalous month can set)
+    peak_mean          annual maximum of the monthly series
+    seasonal_amplitude peak_mean - background_mean (peak-to-baseline range)
+    annual_mean        annual mean of the monthly series
+
+    Note: the annual mean of an STL deseasonalised series (trend + residual)
+    equals ``annual_mean`` because the seasonal component averages to ~0 over a
+    year, so it is not a baseline.
+
+    Years with fewer than ``min_months`` valid months are dropped: a partial
+    year (e.g. 2002 Jul-Dec, 2025 Jan-Nov) misses part of the seasonal cycle,
+    which biases both the baseline and the peak.
+    """
+    if not isinstance(monthly.index, pd.DatetimeIndex):
+        raise TypeError("monthly must have a DatetimeIndex")
+    if n_low < 1:
+        raise ValueError("n_low must be >= 1")
+    s = monthly.dropna()
+    cols = ["year", "background_mean", "seasonal_amplitude", "peak_mean",
+            "annual_mean", "n_months"]
+    records = []
+    for year, g in s.groupby(s.index.year):
+        if len(g) < max(min_months, n_low):
+            continue
+        bg = float(g.nsmallest(n_low).mean())
+        peak = float(g.max())
+        records.append({
+            "year": int(year),
+            "background_mean": bg,
+            "seasonal_amplitude": peak - bg,
+            "peak_mean": peak,
+            "annual_mean": float(g.mean()),
+            "n_months": int(len(g)),
+        })
+    return pd.DataFrame(records, columns=cols)
