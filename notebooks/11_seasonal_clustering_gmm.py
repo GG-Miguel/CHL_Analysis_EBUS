@@ -16,13 +16,20 @@ same selection as notebook 08):
 3. Gaussian mixture (full covariance) for k = 2–8: BIC, silhouette; then the
    chosen k is fitted, every pixel gets a label and a posterior probability;
 4. stability (GMM on 80 % subsamples, ARI vs full fit), agreement with the
-   notebook-08 K-means labels and with K-means on the same features.
+   notebook-08 K-means labels and with K-means on the same features;
+5. noise group to keep only upwelling cores: a pixel is noise if it is
+   ambiguous (posterior < 0.8), atypical (log-density under the mixture below
+   its 5th percentile) or spatially isolated (< 50 % of its neighbours share
+   its label); the rest is the core. HDBSCAN on the same features is run for
+   comparison, and the core is checked around the known upwelling capes.
 
 Outputs
   results/11_gmm_labels_P{pct}.npz      labels/posteriors for both feature sets
   results/11_gmm_k_selection.csv        BIC, silhouette per k
   results/11_gmm_summary.csv            per cluster: size, lat, peak DOY, amplitude
   results/11_gmm_evaluation.csv         per run: stability, ARI, uncertain pixels
+  results/11_gmm_noise.csv              core / noise fractions per cluster, HDBSCAN noise
+  results/11_core_capes.csv             core fraction within CAPE_RADIUS_KM of each cape
   figures/P{pct}/11_*.png               PCA projection (amplitude), BIC, maps, cycles
 """
 
@@ -41,6 +48,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import cartopy.crs as ccrs
+import hdbscan
 from sklearn.cluster import KMeans
 from sklearn.metrics import adjusted_rand_score as ari
 
@@ -49,6 +57,7 @@ from src.preprocessing.ingestion import load_chlorophyll_dataset
 from src.models.clustering import (
     compute_seasonal_cycles, harmonic_smooth_cycles, seasonal_shape_features,
     gmm_select_k, cluster_seasonal_gmm, _silhouette,
+    gmm_noise_flags, pixel_neighbour_graph, NOISE_CODES,
 )
 from src.visualization.cluster_plots import CLUSTER_COLORS
 from src.visualization.maps import _add_map_basics
@@ -60,6 +69,15 @@ MIN_VALID = 20            # valid 8-day periods needed for the harmonic fit
 K_RANGE = range(2, 9)
 AMPLITUDE_WEIGHT = 1.0    # weight of the amplitude column relative to PC1
 UNCERTAIN = 0.8           # posterior below this = transition pixel
+LOGLIK_PCT = 5.0          # atypical: log-density below this percentile
+MIN_SAME = 0.5            # spatially isolated: share of neighbours with the same label
+CAPE_RADIUS_KM = 100
+CAPES = {  # main upwelling cells (approximate coastal positions)
+    "Cape Ghir": (30.6, -9.9), "Cape Juby": (27.9, -12.9), "Cape Bojador": (26.1, -14.5),
+    "Cape Barbas–Dakhla": (22.3, -16.7), "Cape Blanc": (20.8, -17.1),
+    "Cape Timiris": (19.4, -16.5), "Cape Verde (Dakar)": (14.7, -17.5),
+}
+NOISE_COLORS = {1: "0.6", 2: "k", 3: "#c51b8a"}
 N_SUB, SUB_FRAC = 5, 0.8  # stability subsamples
 SEED = 0
 EXTENT = [-25, -5, 10, 45]
@@ -98,7 +116,7 @@ print(f"Cycles for P{p_min}: {cyc_all.shape}; harmonic fit R² median "
       f"({time.time() - t_start:.0f}s)")
 
 doy = (periods - 0.5) * 8 - 0.5
-ksel_rows, summ_rows, eval_rows = [], [], []
+ksel_rows, summ_rows, eval_rows, noise_rows, cape_rows = [], [], [], [], []
 
 for pct in PERCENTILES:
     t0 = time.time()
@@ -115,6 +133,7 @@ for pct in PERCENTILES:
         z = np.load(f08)
         key08 = dict(zip(zip(z["ys_idx"], z["xs_idx"]), z["kmeans_labels"]))
         km08 = np.array([key08.get(k, -1) for k in zip(ys_all[sel], xs_all[sel])])
+    graph, _ = pixel_neighbour_graph(lat_s, lon_s)
     print(f"\n=== P{pct}: {n} pixels ===")
 
     fig_b, ax_b = plt.subplots(figsize=(3.2, 2.2))
@@ -160,7 +179,63 @@ for pct in PERCENTILES:
                                   trough_chl=float(np.nanmin(mc)),
                                   amp_log10_median=float(np.median(amp[m])),
                                   pct_uncertain=100 * float(np.mean(pmax[m] < UNCERTAIN))))
-        runs[fname] = dict(X=X, labels=labels, post=post, k=k)
+        # --- noise group / upwelling cores ---
+        codes, thr = gmm_noise_flags(g, X, post, labels, graph=graph, min_posterior=UNCERTAIN,
+                                     loglik_pct=LOGLIK_PCT, min_same_neighbours=MIN_SAME)
+        hdb = hdbscan.HDBSCAN(min_cluster_size=max(20, int(0.02 * n)), min_samples=25,
+                              cluster_selection_method="eom").fit(X)
+        north = lat_s >= 21.5
+        nrow = dict(percentile=pct, features=fname, k=k, cluster="all", n=n,
+                    **{f"pct_{v.replace(' ', '_')}": 100 * float(np.mean(codes == c)) for c, v in NOISE_CODES.items()},
+                    pct_noise_north=100 * float(np.mean(codes[north] > 0)) if north.any() else np.nan,
+                    hdbscan_k=int(len(set(hdb.labels_[hdb.labels_ >= 0]))),
+                    hdbscan_pct_noise=100 * float(np.mean(hdb.labels_ < 0)),
+                    hdbscan_pct_noise_north=100 * float(np.mean(hdb.labels_[north] < 0)) if north.any() else np.nan,
+                    hdbscan_ari_vs_gmm=ari(labels[hdb.labels_ >= 0], hdb.labels_[hdb.labels_ >= 0]))
+        noise_rows.append(nrow)
+        for c in range(k):
+            m = labels == c
+            noise_rows.append(dict(percentile=pct, features=fname, k=k, cluster=c, n=int(m.sum()),
+                                   **{f"pct_{v.replace(' ', '_')}": 100 * float(np.mean(codes[m] == cc))
+                                      for cc, v in NOISE_CODES.items()}))
+        coslat = np.cos(np.deg2rad(lat_s))
+        for cape, (clat, clon) in CAPES.items():
+            dkm = 111.2 * np.hypot(lat_s - clat, (lon_s - clon) * coslat)
+            near = dkm <= CAPE_RADIUS_KM
+            if not near.any():
+                cape_rows.append(dict(percentile=pct, features=fname, cape=cape, n_pixels=0))
+                continue
+            core_near = near & (codes == 0)
+            dom = np.bincount(labels[core_near], minlength=k) if core_near.any() else np.zeros(k, int)
+            cape_rows.append(dict(percentile=pct, features=fname, cape=cape, n_pixels=int(near.sum()),
+                                  pct_core=100 * float(core_near.sum() / near.sum()),
+                                  dominant_cluster=int(dom.argmax()) if dom.sum() else -1,
+                                  pct_core_in_dominant=100 * float(dom.max() / dom.sum()) if dom.sum() else np.nan))
+        print(f"    noise: ambiguous {nrow['pct_ambiguous']:.1f} %, atypical {nrow['pct_atypical']:.1f} %, "
+              f"isolated {nrow['pct_spatially_isolated']:.1f} % -> core {nrow['pct_core']:.1f} % "
+              f"(north noise {nrow['pct_noise_north']:.1f} %); HDBSCAN same features: k={nrow['hdbscan_k']}, "
+              f"noise {nrow['hdbscan_pct_noise']:.0f} % (north {nrow['hdbscan_pct_noise_north']:.0f} %)")
+
+        fig = plt.figure(figsize=(DOUBLE_COL_WIDTH * 0.6, 3.8))
+        ax = fig.add_subplot(1, 1, 1, projection=ccrs.PlateCarree())
+        _add_map_basics(ax, extent=EXTENT)
+        for c in range(k):
+            m = (labels == c) & (codes == 0)
+            ax.scatter(lon_s[m], lat_s[m], s=0.3, color=CLUSTER_COLORS[c % len(CLUSTER_COLORS)],
+                       transform=ccrs.PlateCarree(), rasterized=True, label=f"C{c} core")
+        for cc, col in NOISE_COLORS.items():
+            m = codes == cc
+            ax.scatter(lon_s[m], lat_s[m], s=0.6, color=col, transform=ccrs.PlateCarree(),
+                       rasterized=True, label=f"noise: {NOISE_CODES[cc]}")
+        for cape, (clat, clon) in CAPES.items():
+            ax.plot(clon, clat, marker="^", ms=3, color="k", transform=ccrs.PlateCarree())
+            ax.text(clon + 0.4, clat, cape, fontsize=4, transform=ccrs.PlateCarree(), va="center")
+        ax.legend(frameon=False, fontsize=4.5, markerscale=6, loc="lower left")
+        ax.set_title(f"GMM {fname}, P{pct}, k = {k}: cores ({nrow['pct_core']:.0f} %) and noise", fontsize=6)
+        save_nature(fig, f"figures/P{pct}/11_gmm_cores_{fname.replace('+', '_')}_P{pct}.png")
+        plt.close(fig)
+
+        runs[fname] = dict(X=X, labels=labels, post=post, k=k, codes=codes)
 
         # --- figures: PCA projection, map, cycles ---
         fig, axes = plt.subplots(1, 2, figsize=(DOUBLE_COL_WIDTH * 0.75, 2.6))
@@ -222,11 +297,19 @@ for pct in PERCENTILES:
     np.savez(f"results/11_gmm_labels_P{pct}.npz",
              labels_shape=a_s, post_shape=runs["shape"]["post"],
              labels_shape_amp=a_a, post_shape_amp=runs["shape+amp"]["post"],
+             noise_shape=runs["shape"]["codes"], noise_shape_amp=runs["shape+amp"]["codes"],
              amplitude_log10=amp, lat_sel=lat_s, lon_sel=lon_s,
              ys_idx=ys_all[sel], xs_idx=xs_all[sel], periods=periods)
     print(f"  done in {time.time() - t0:.0f}s")
 
 pd.concat(ksel_rows).to_csv("results/11_gmm_k_selection.csv", index=False)
+noise_df = pd.DataFrame(noise_rows); noise_df.to_csv("results/11_gmm_noise.csv", index=False)
+cape_df = pd.DataFrame(cape_rows); cape_df.to_csv("results/11_core_capes.csv", index=False)
+with pd.option_context("display.width", 250, "display.max_columns", 30):
+    print("\n=== Noise / core (all clusters) ===")
+    print(noise_df[noise_df["cluster"] == "all"].round(1).to_string(index=False))
+    print("\n=== Core around capes (shape+amp) ===")
+    print(cape_df[cape_df["features"] == "shape+amp"].round(1).to_string(index=False))
 summ = pd.DataFrame(summ_rows); summ.to_csv("results/11_gmm_summary.csv", index=False)
 ev = pd.DataFrame(eval_rows); ev.to_csv("results/11_gmm_evaluation.csv", index=False)
 with pd.option_context("display.width", 250):

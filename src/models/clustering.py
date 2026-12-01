@@ -779,3 +779,119 @@ def cluster_seasonal_gmm(
     post = post[:, order]
     labels = post.argmax(axis=1)
     return labels, post, g
+
+
+# ---------------------------------------------------------------------------
+# Spatially constrained Ward clustering (notebook 12)
+# ---------------------------------------------------------------------------
+def pixel_neighbour_graph(lat: np.ndarray, lon: np.ndarray, radius_deg: float = 0.065):
+    """Sparse adjacency between selected pixels closer than ``radius_deg``.
+
+    Distances use (lat, lon·cos(lat)) so the graph is valid on regular grids and
+    on the MODIS equal-area bin grid (whose column index is not a longitude).
+    The default (≈ 1.5 × the 1/24° pixel) links the 8 neighbours.
+    Returns (graph, n_components).
+    """
+    from scipy.sparse.csgraph import connected_components
+    from sklearn.neighbors import radius_neighbors_graph
+    xy = np.column_stack([lat, lon * np.cos(np.deg2rad(lat))])
+    g = radius_neighbors_graph(xy, radius=radius_deg, mode="connectivity", include_self=False)
+    n_comp, _ = connected_components(g, directed=False)
+    return g, int(n_comp)
+
+
+def spatial_ward(
+    X: np.ndarray,
+    lat: np.ndarray,
+    lon: np.ndarray,
+    k_values=(2, 3, 4, 5, 6),
+    radius_deg: float = 0.065,
+) -> tuple[dict, dict]:
+    """Ward clustering of features ``X`` constrained to merge only neighbours.
+
+    The tree is built once and cut at every k in ``k_values`` (regions made of
+    connected pixels). If the neighbour graph has several components (e.g.
+    Iberia vs Africa), scikit-learn links them to finish the tree, so a region
+    can still contain separate patches at the top of the tree.
+
+    Returns ({k: labels}, info) with info = {n_components, merge_heights}.
+    """
+    import warnings as _w
+    from sklearn.cluster import AgglomerativeClustering
+    g, n_comp = pixel_neighbour_graph(lat, lon, radius_deg)
+    kmin = min(k_values)
+    with _w.catch_warnings():
+        _w.simplefilter("ignore", UserWarning)
+        model = AgglomerativeClustering(n_clusters=kmin, linkage="ward", connectivity=g,
+                                        compute_full_tree=True, compute_distances=True).fit(X)
+    n = X.shape[0]
+    children = model.children_
+    # cut the tree at each k by undoing the last (k - 1) merges
+    out = {}
+    for k in k_values:
+        parent = np.arange(2 * n - 1)
+        for i, (a, b) in enumerate(children[: n - k]):
+            parent[a] = parent[b] = n + i
+        while True:  # pointer doubling: each pass halves the remaining depth
+            nxt = parent[parent]
+            if np.array_equal(nxt, parent):
+                break
+            parent = nxt
+        _, lab = np.unique(parent[:n], return_inverse=True)
+        # order labels by mean latitude (south -> north) for reproducibility
+        order = np.argsort([lat[lab == c].mean() for c in range(lab.max() + 1)])
+        remap = np.empty_like(order); remap[order] = np.arange(order.size)
+        out[k] = remap[lab]
+    return out, {"n_components": n_comp, "merge_heights": model.distances_[-12:][::-1]}
+
+
+# ---------------------------------------------------------------------------
+# Noise / core classification on top of a GMM (notebook 11)
+# ---------------------------------------------------------------------------
+NOISE_CODES = {0: "core", 1: "ambiguous", 2: "atypical", 3: "spatially isolated"}
+
+
+def gmm_noise_flags(
+    gmm,
+    X: np.ndarray,
+    post: np.ndarray,
+    labels: np.ndarray,
+    graph=None,
+    min_posterior: float = 0.8,
+    loglik_pct: float = 5.0,
+    min_same_neighbours: float = 0.5,
+) -> tuple[np.ndarray, dict]:
+    """Split GMM-labelled pixels into a core and three kinds of noise.
+
+    ambiguous           max posterior < ``min_posterior`` (between two regimes)
+    atypical            log-density under the whole mixture below its own
+                        ``loglik_pct`` percentile (cycle unlike any regime)
+    spatially isolated  fewer than ``min_same_neighbours`` of the pixel's
+                        neighbours (``graph``) share its label
+    core                none of the above
+
+    A pixel with several flags gets the first in that order. Returns
+    (codes, thresholds) with codes as in ``NOISE_CODES``.
+    """
+    ll = gmm.score_samples(X)
+    ll_thr = float(np.percentile(ll, loglik_pct))
+    codes = np.zeros(len(labels), dtype=int)
+    isolated = np.zeros(len(labels), dtype=bool)
+    if graph is not None:
+        g = graph.tocsr()
+        same = _same_label_counts(g, labels)
+        deg = np.asarray(g.sum(axis=1)).ravel()
+        with np.errstate(invalid="ignore", divide="ignore"):
+            isolated = (deg > 0) & (same / deg < min_same_neighbours)
+    codes[isolated] = 3
+    codes[ll < ll_thr] = 2
+    codes[post.max(axis=1) < min_posterior] = 1
+    return codes, {"loglik_threshold": ll_thr, "min_posterior": min_posterior,
+                   "min_same_neighbours": min_same_neighbours}
+
+
+def _same_label_counts(g, labels):
+    """Number of graph neighbours with the same label (sparse, memory-safe)."""
+    coo = g.tocoo()
+    hit = labels[coo.row] == labels[coo.col]
+    return np.bincount(coo.row[hit], minlength=g.shape[0]).astype(float)
