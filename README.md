@@ -35,6 +35,7 @@ so that the same analysis can be extended to a multi-EBUS comparison.
 | 10 | `notebooks/10_pixel_trends.py` | MODIS (+ ESA-CCI) `.nc` | `results/10_pixel_trends_{tag}.nc`, `results/10_pixel_trends_regions.csv`, `results/10_pixel_trends_product_comparison.csv`, `figures/pixel_trends/` | Per-pixel (native and 0.25° cells) background / peak / seasonal amplitude / annual mean per complete year (≥ 10 valid months), Theil–Sen + Mann–Kendall per pixel (≥ 15 years), **BH-FDR over each map** (stippling q < 0.05; q < 0.10 also reported, Wilks 2016). Summaries by latitude band inside the upwelling domain (long-term mean ≥ P85) and MODIS vs ESA-CCI agreement on 0.25° cells. |
 | opt. | `notebooks/11_seasonal_clustering_gmm.py` | `.nc` | `results/11_gmm_*`, `figures/P{p}/11_*` | Exploratory alternative to step 8: log10 cycles fitted with 3 annual harmonics (fills empty periods), PCA of the z-scored shape, optionally + seasonal amplitude (log10 peak/trough), Gaussian mixture with k from the BIC elbow; every pixel labelled with a posterior probability; stability and agreement with step 8. Noise group for core extraction: ambiguous (posterior < 0.8), atypical (log-density < 5th percentile) or spatially isolated (< 50 % same-label neighbours); HDBSCAN on the same features and core fraction around the main upwelling capes for comparison. |
 | opt. | `notebooks/12_ward_som_regions.py` | `.nc` (+ 08/11 labels) | `results/12_*`, `figures/P{p}/12_*` | Exploratory: spatially constrained Ward (neighbour graph in lat/lon·cos(lat); regions of connected pixels; tree cut at k = 2–6) and a 4×5 batch SOM (nodes grouped into 3 with Ward), on the raw log10 seasonal cycle and on the shape+amplitude features; compared with steps 8 and 11. |
+| opt. | `notebooks/13_core_trends.py` | `.nc` + 11 labels | `results/13_core_{metrics,trends}_P{p}.csv`, `figures/P{p}/13_core_trends_P{p}.png` | Trends of the GMM upwelling cores (P95, noise excluded): background / peak / amplitude / annual mean per complete year 2003–2024, Theil–Sen + MK, BH-FDR over 3 regions × 3 metrics; ESA-CCI on the same regions (nearest MODIS pixel); sensitivity with all pixels and with the noise pixels. |
 | opt. | `paper3/cluster_trends_all_percentiles.py` | `.nc` | `paper3/results/`, `paper3/figures/` | Robustness check: clusters fixed at a reference percentile and reused for all higher percentiles. |
 
 **Running it.** `python run_all.py` (from the repository root) runs steps 1–6, then 8 and 9 (9 once per percentile) and 10. Options:
@@ -46,7 +47,7 @@ so that the same analysis can be extended to a multi-EBUS comparison.
 | `RUN_ESA_CCI=1` | add step 7 and the ESA-CCI maps of step 10 (needs the ESA-CCI file) |
 | `RUN_PAPER3=1` | add the paper3 robustness check (after 8) |
 | `RUN_SPATIAL_CLUSTER=1` | legacy per-year spatial clustering (`notebooks/07_cluster_analysis.py`) |
-| `RUN_GMM=1` | exploratory GMM clustering (`notebooks/11_seasonal_clustering_gmm.py`) |
+| `RUN_GMM=1` | exploratory regionalisation: GMM + cores (11), spatial Ward + SOM (12), core trends (13) |
 
 A single percentile of step 9 can be re-run with `CHL_PERCENTILE=97.5 python notebooks/09_cluster_trends.py`, or all of them with `python run_all_percentile_trends.py`. `notebooks/00_data_cleaning.py` is a stand-alone utility (writes a clipped `*_clean.nc` that the pipeline does not read).
 
