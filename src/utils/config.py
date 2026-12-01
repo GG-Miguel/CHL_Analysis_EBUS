@@ -15,10 +15,16 @@ EBUS_REGIONS = {
 CANARY_BBOX = EBUS_REGIONS["CaCLME"]
 REGION_NAME = "CaCLME"
 
-# Threshold strategy recommended by benchmark (see benchmark/results/SUMMARY.md):
-# "pooled" = pool all valid pixels in the analysis domain/time and take the percentile.
+# Threshold strategy (see benchmark/results/SUMMARY.md): "fixed_climatology" (B0)
+# = one threshold per percentile, Pxx of the long-term mean over the full valid
+# field, applied to every year (notebooks 03, 05, 06, 07). B1 ("pooled", per-year
+# percentile) is kept only for shape metrics. Informational: not read by the code.
 THRESHOLD_PERCENTILE = 85
-THRESHOLD_METHOD = "pooled"  # "pooled" | "pixel_climatology" | "relative_to_annual_peak"
+THRESHOLD_METHOD = "fixed_climatology"  # "fixed_climatology" | "pooled" | "pixel_climatology" | "relative_to_annual_peak"
+
+# Percentiles of the long-term mean Chl used to select pixels for the
+# seasonal-cycle clustering (notebook 08) and cluster trends (notebook 09)
+CLUSTER_PERCENTILES = [85, 90, 95, 97.5, 99]
 
 NATIVE_CADENCE_DAYS = 8
 

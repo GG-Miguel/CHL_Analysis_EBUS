@@ -21,18 +21,31 @@ so that the same analysis can be extended to a multi-EBUS comparison.
 
 ## What the pipeline does
 
-| Step | Notebook | Inputs | Outputs | What it does |
-|------|----------|--------|---------|--------------|
-| 0 | `00_data_cleaning.py` | merged `.nc` | `*_clean.nc` | Clips Chl-a to a physically realistic range (sets outliers to NaN). |
-| 1 | `01_data_ingestion.py` | merged `.nc` | `01_mean_map.png`, `01_spatial_mean_ts.png` | Loads the dataset, applies the P85 active-domain mask, plots the multi-year mean Chl-a map and spatial-mean time series. |
-| 2 | `02_annual_peaks.py` | full-field `.nc` (no mask) | `results/annual_peaks.csv`, `02_annual_peaks.png` | Per-year 99th-percentile peak + Theil–Sen + Mann–Kendall on peak intensity; circular DOY test on peak timing. |
-| 3 | `03_threshold_area.py` | full-field `.nc` (no mask) | `results/threshold_area_metrics.csv`, patch-overlay PNGs | Per-year patch metrics above P85–P99 using a **fixed climatological threshold (B0)**, with bootstrap 95% CIs; pooled-percentile (B1) shape metrics as extra columns. |
-| 4 | `04_seasonal.py` | masked `.nc` | `results/seasonal_per_year.csv`, `results/seasonal_trend.csv`, climatology + trend PNGs | 8-day / monthly climatology, per-year seasonal amplitude and peak-DOY, trend-tested. |
-| 5 | `05_trends.py` | threshold CSV | `results/trend_significance.csv`, `05_*.png` | Full Theil–Sen + Mann–Kendall table for every metric × threshold, with rendered table image and CI bands on the time series. |
-| 6 | `06_figures.py` | all above | `Fig1_…`–`Fig5_*.png` | Final manuscript-ready figure set. |
-| 7 (opt.) | `07_validate_esa_cci.py` | ESA-CCI monthly `.nc` | `results/esa_cci_*.csv`, `figures/modis_vs_esa_cci_*.png` | Re-runs peaks, patch metrics and trends on ESA-CCI v6.0 for product inter-comparison. |
+| Step | Script | Inputs | Outputs | What it does |
+|------|--------|--------|---------|--------------|
+| 1 | `notebooks/01_data_ingestion.py` | MODIS `.nc` | `01_mean_map.png`, `01_spatial_mean_ts.png` | Loads the dataset (valid-pixel mask), applies the P85 active-domain mask, plots the multi-year mean Chl-a map and spatial-mean time series. |
+| 2 | `notebooks/02_annual_peaks.py` | full-field `.nc` (no mask) | `results/annual_peaks.csv`, `02_annual_peaks.png` | Per-year 99th-percentile peak + Theil–Sen + Mann–Kendall on peak intensity; circular DOY test on peak timing. |
+| 3 | `notebooks/03_threshold_area.py` | full-field `.nc` (no mask) | `results/threshold_area_metrics.csv`, patch-overlay PNGs | Per-year patch metrics above P85–P99 using a **fixed climatological threshold (B0)**, with bootstrap 95% CIs; pooled-percentile (B1) shape metrics as extra columns. |
+| 4 | `notebooks/04_seasonal.py` | masked `.nc` | `results/seasonal_per_year.csv`, `results/seasonal_trend.csv`, climatology + trend PNGs | 8-day / monthly climatology, per-year seasonal amplitude and peak-DOY, trend-tested. |
+| 5 | `notebooks/05_trends.py` | threshold CSV | `results/trend_significance.csv`, `figures/P{p}/05_trends_p{p}.png` | Full Theil–Sen + Mann–Kendall table for every metric × threshold, with BH-FDR, rendered table image and CI bands on the time series. |
+| 6 | `notebooks/06_figures.py` | all above | `Fig1_…`–`Fig5_*.png` | Final manuscript-ready figure set. |
+| 7 (opt.) | `notebooks/07_validate_esa_cci.py` | ESA-CCI monthly `.nc` | `results/esa_cci_*.csv`, `figures/comparison/` | Re-runs peaks, B0 patch metrics and trends on ESA-CCI v6.0 (full field) for product inter-comparison. |
+| 8 | `notebooks/08_seasonal_clustering.py` | full-field `.nc` (no mask) | `results/08_cluster_labels_P{p}.npz`, `figures/P{p}/08_*` | For each percentile in `CLUSTER_PERCENTILES` (P85–P99): selects pixels whose long-term mean ≥ Pxx of the full field, builds 45-period 8-day seasonal cycles and clusters them (HDBSCAN-PCA: 3 PCs, leaf, 500/100; K-means k = 3). **Single source of the clusters.** |
+| 9 | `notebooks/09_cluster_trends.py` (`CHL_PERCENTILE=<p>`) | 08 labels + `.nc` | `results/09_cluster_{metrics,trends}_{hdbscan,kmeans}_P{p}.csv`, `figures/P{p}/09_*` | Per cluster: monthly mean series → per complete year (2003–2024) **background** (mean of the 3 lowest months), **peak** (annual max) and **seasonal amplitude** (peak − background) → Theil–Sen + Mann–Kendall + BH-FDR within the percentile. STL decomposition plotted as a diagnostic. |
+| 10 (opt.) | `paper3/cluster_trends_all_percentiles.py` | `.nc` | `paper3/results/`, `paper3/figures/` | Robustness check: clusters fixed at a reference percentile and reused for all higher percentiles. |
 
-`run_all.py` runs steps 1–6 in order. Set `RUN_ESA_CCI=1` to include step 7.
+**Running it.** `python run_all.py` (from the repository root) runs steps 1–6 and then 8 and 9 (9 once per percentile). Options:
+
+| Variable | Effect |
+|---|---|
+| `RUN_SEASONAL_CLUSTER=0` | skip steps 8–9 |
+| `RUN_ESA_CCI=1` | add step 7 (needs the ESA-CCI file) |
+| `RUN_PAPER3=1` | add step 10 (after 8) |
+| `RUN_SPATIAL_CLUSTER=1` | legacy per-year spatial clustering (`notebooks/07_cluster_analysis.py`) |
+
+A single percentile of step 9 can be re-run with `CHL_PERCENTILE=97.5 python notebooks/09_cluster_trends.py`, or all of them with `python run_all_percentile_trends.py`. `notebooks/00_data_cleaning.py` is a stand-alone utility (writes a clipped `*_clean.nc` that the pipeline does not read).
+
+**Record length.** The MODIS-Aqua file spans 2002-07-08 → 2025-11-21 (Aqua science data start in July 2002; the record ends at download time), so 2002 and 2025 are partial years. Step 9 uses complete years only; the annual metrics of steps 2–7 still include them (to be changed).
 
 ---
 

@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
-from src.utils.config import DATA_DIR, MODISA_FILE
+from src.utils.config import DATA_DIR, MODISA_FILE, CLUSTER_PERCENTILES
 from src.preprocessing.ingestion import load_chlorophyll_dataset
 from src.models.clustering import (
     compute_seasonal_cycles,
@@ -56,7 +56,7 @@ MIN_SAMPLES = 100
 N_PCA_COMPONENTS = 3
 CLUSTER_SELECTION_METHOD = "leaf"
 SEED = 0
-PERCENTILES = [85, 90, 95, 97.5, 99]
+PERCENTILES = CLUSTER_PERCENTILES
 
 print(f"Data shape: {chl.shape}")
 print(f"Temporal resolution: {TEMPORAL_RESOLUTION}")

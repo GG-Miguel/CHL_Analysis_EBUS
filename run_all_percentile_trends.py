@@ -5,8 +5,10 @@ import os
 import subprocess
 import sys
 
-# Percentile thresholds from raw data analysis
-percentiles = [85, 90, 95, 97.5, 99]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from src.utils.config import CLUSTER_PERCENTILES
+
+percentiles = CLUSTER_PERCENTILES
 
 print("=" * 70)
 print("RUNNING CLUSTER TREND ANALYSIS FOR ALL PERCENTILE THRESHOLDS")
