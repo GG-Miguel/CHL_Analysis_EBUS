@@ -48,8 +48,8 @@ from scipy.spatial import cKDTree
 
 from src.utils.config import DATA_DIR, MODISA_FILE, ESA_CCI_DIR, ESA_CCI_FILE
 from src.preprocessing.ingestion import load_chlorophyll_dataset
-from src.statistics.background import annual_baseline_metrics
-from src.statistics.significance import theil_sen_with_ci, mann_kendall, fdr_bh, p_value_to_stars
+from src.statistics.regional import METRICS, FAMILY_METRICS, trend_table
+from src.statistics.regional import regional_metrics as _regional_metrics
 from src.visualization.cluster_plots import CLUSTER_COLORS
 from src.visualization.maps import _add_map_basics
 
@@ -59,8 +59,6 @@ _p = os.environ.get("CORE_PERCENTILE", "95")
 PCT = float(_p) if "." in _p else int(_p)
 FEATURES = os.environ.get("CORE_FEATURES", "shape_amp")
 YEARS = {"modis": (2003, 2024), "esa": (2003, 2024), "esa_long": (1998, 2024)}
-METRICS = ["background_mean", "peak_mean", "seasonal_amplitude", "annual_mean"]
-FAMILY_METRICS = ["background_mean", "peak_mean", "seasonal_amplitude"]
 MATCH_DEG = 0.035
 REGION_NAMES = {0: "C0 south spring", 1: "C1 south winter", 2: "C2 north permanent"}
 NOISE_NAMES = {0: "core", 1: "ambiguous", 2: "atypical", 3: "spatially isolated"}
@@ -91,49 +89,15 @@ def pixel_sets():
 
 def regional_metrics(chl, flat_idx, product, years):
     """Annual metrics of the regional mean series for each pixel set."""
-    t = pd.DatetimeIndex(chl.time.values)
     vals = chl.values.reshape(chl.shape[0], -1)
-    rows = []
-    for (region, pset), idx in flat_idx.items():
-        if idx.size == 0:
-            continue
-        ts = pd.Series(np.nanmean(vals[:, idx], axis=1), index=t)
-        monthly = ts.resample("MS").mean()
-        monthly = monthly[(monthly.index.year >= years[0]) & (monthly.index.year <= years[1])]
-        ann = annual_baseline_metrics(monthly, n_low=3, min_months=12)
-        ann.insert(0, "set", pset)
-        ann.insert(0, "region", region)
-        ann.insert(0, "product", product)
-        ann["n_pixels"] = idx.size
-        rows.append(ann)
-    return pd.concat(rows, ignore_index=True)
+    out = _regional_metrics(vals, chl.time.values, flat_idx, years, {"region": 0, "set": 1})
+    out.insert(0, "product", product)
+    return out
 
 
 def trends(metrics):
-    rows = []
-    for (prod, region, pset), g in metrics.groupby(["product", "region", "set"], sort=False):
-        g = g.sort_values("year")
-        x = g["year"].astype(float).values
-        for m in METRICS:
-            y = g[m].values
-            ts = theil_sen_with_ci(pd.Series(y), x=x)
-            mk = mann_kendall(pd.Series(y), x=x)
-            rows.append(dict(product=prod, region=region, set=pset, metric=m, n_years=len(y),
-                             years=f"{int(x.min())}-{int(x.max())}", mean=float(np.mean(y)),
-                             slope_per_decade=ts["slope_per_decade"],
-                             ci_lo=ts["slope_lo_per_decade"], ci_hi=ts["slope_hi_per_decade"],
-                             slope_pct_per_decade=ts["slope_pct_per_decade"],
-                             intercept=ts["intercept"], mk_p=mk["p_value"]))
-    df = pd.DataFrame(rows)
-    df["mk_q"] = np.nan
-    df["in_family"] = False
-    for prod in df["product"].unique():
-        fam = (df["product"] == prod) & (df["set"] == "core") & df["metric"].isin(FAMILY_METRICS)
-        df.loc[fam, "mk_q"] = fdr_bh(df.loc[fam, "mk_p"].values)
-        df.loc[fam, "in_family"] = True
-    df["stars"] = [p_value_to_stars(p) for p in df["mk_p"]]
-    df["fdr_stars"] = [p_value_to_stars(q) if np.isfinite(q) else "" for q in df["mk_q"]]
-    return df
+    return trend_table(metrics, ["product", "region", "set"], ["product"],
+                       family_filter=lambda r: r["set"] == "core")
 
 
 # ---------------- MODIS ----------------

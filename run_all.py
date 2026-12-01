@@ -14,7 +14,8 @@ Optional:
   RUN_PAPER3=1          paper3 fixed-cluster robustness check (after 08)
   RUN_SPATIAL_CLUSTER=1 legacy per-year spatial clustering (07_cluster_analysis)
   RUN_GMM=1             11 exploratory GMM clustering (+ noise/core) and
-                        12 spatial Ward + SOM regions, 13 trends of the P95 cores
+                        12 spatial Ward + SOM regions, 13 trends of the P95 cores,
+                        15 trends compared across clustering methods
                         (+ RUN_ESA_CCI=1: 14 MODIS vs ESA-CCI drift diagnostics)
 
 00_data_cleaning.py is a stand-alone utility (writes *_clean.nc, not used by
@@ -63,6 +64,7 @@ if _flag("RUN_GMM"):
     STEPS.append(("11_seasonal_clustering_gmm.py", "notebooks/11_seasonal_clustering_gmm.py", {}))
     STEPS.append(("12_ward_som_regions.py", "notebooks/12_ward_som_regions.py", {}))
     STEPS.append(("13_core_trends.py", "notebooks/13_core_trends.py", {}))
+    STEPS.append(("15_method_trend_comparison.py", "notebooks/15_method_trend_comparison.py", {}))
     if _flag("RUN_ESA_CCI"):
         STEPS.append(("14_modis_drift_check.py", "notebooks/14_modis_drift_check.py", {}))
 if _flag("RUN_PIXEL_TRENDS", "1"):
