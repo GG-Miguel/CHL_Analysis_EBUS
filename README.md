@@ -19,6 +19,23 @@ so that the same analysis can be extended to a multi-EBUS comparison.
 
 ---
 
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `run_all.py`, `run_all_percentile_trends.py` | Pipeline entry points (see *Running it* below). |
+| `notebooks/` | Numbered analysis steps (plain `.py` scripts, run from the repository root). |
+| `src/` | Library code: `preprocessing/`, `statistics/`, `models/`, `visualization/`, `utils/config.py` (paths and parameters). |
+| `tests/` | `pytest` unit tests for `src/`. |
+| `scripts/data_prep/` | One-off builders of the input files: `merge_modis_aqua_full_grid.py` (global MODIS-Aqua L3b 8-day series), `build_ebus_modis_files.py` (cropped files for the four EBUS), `build_ebus_p85_masks.py` (P85 active-domain masks). |
+| `benchmark/` | Threshold-definition and MODIS vs ESA-CCI benchmark (own README). |
+| `paper3/` | Robustness check with clusters fixed at a reference percentile. |
+| `presentaciones/` | `build.js` builds the results deck (`.pptx`, not versioned) from `figures/`. |
+| `archive/` | Retired exploratory scripts, kept for reference (own README). |
+| `results/`, `figures/` | Pipeline outputs. CSV, `.npz`, `.nc` and PNG files are regenerable and ignored by git. |
+
+---
+
 ## What the pipeline does
 
 | Step | Script | Inputs | Outputs | What it does |
@@ -34,10 +51,10 @@ so that the same analysis can be extended to a multi-EBUS comparison.
 | 9 | `notebooks/09_cluster_trends.py` (`CHL_PERCENTILE=<p>`) | 08 labels + `.nc` | `results/09_cluster_{metrics,trends}_{hdbscan,kmeans}_P{p}.csv`, `figures/P{p}/09_*` | Per cluster: monthly mean series → per complete year (2003–2024) **background** (mean of the 3 lowest months), **peak** (annual max) and **seasonal amplitude** (peak − background) → Theil–Sen + Mann–Kendall + BH-FDR within the percentile. STL decomposition plotted as a diagnostic. |
 | 10 | `notebooks/10_pixel_trends.py` | MODIS (+ ESA-CCI) `.nc` | `results/10_pixel_trends_{tag}.nc`, `results/10_pixel_trends_regions.csv`, `results/10_pixel_trends_product_comparison.csv`, `figures/pixel_trends/` | Per-pixel (native and 0.25° cells) background / peak / seasonal amplitude / annual mean per complete year (≥ 10 valid months), Theil–Sen + Mann–Kendall per pixel (≥ 15 years), **BH-FDR over each map** (stippling q < 0.05; q < 0.10 also reported, Wilks 2016). Summaries by latitude band inside the upwelling domain (long-term mean ≥ P85) and MODIS vs ESA-CCI agreement on 0.25° cells. |
 | opt. | `notebooks/11_seasonal_clustering_gmm.py` | `.nc` | `results/11_gmm_*`, `figures/P{p}/11_*` | Exploratory alternative to step 8: log10 cycles fitted with 3 annual harmonics (fills empty periods), PCA of the z-scored shape, optionally + seasonal amplitude (log10 peak/trough), Gaussian mixture with k from the BIC elbow; every pixel labelled with a posterior probability; stability and agreement with step 8. Noise group for core extraction: ambiguous (posterior < 0.8), atypical (log-density < 5th percentile) or spatially isolated (< 50 % same-label neighbours); HDBSCAN on the same features and core fraction around the main upwelling capes for comparison. |
-| opt. | `notebooks/12_ward_som_regions.py` | `.nc` (+ 08/11 labels) | `results/12_*`, `figures/P{p}/12_*` | Exploratory: spatially constrained Ward (neighbour graph in lat/lon·cos(lat); regions of connected pixels; tree cut at k = 2–6) and a 4×5 batch SOM (nodes grouped into 3 with Ward), on the raw log10 seasonal cycle and on the shape+amplitude features; compared with steps 8 and 11. |
+| opt. | `notebooks/12_ward_som_regions.py` | `.nc` (+ 08/11 labels) | `results/12_*`, `figures/P{p}/12_*` | Exploratory: spatially constrained Ward (neighbour graph in lat/lon·cos(lat); regions of connected pixels; tree cut at k = 2–6; extra k = 4 figure with maps and cycles) and a 4×5 batch SOM (nodes grouped into 3 with Ward), on the raw log10 seasonal cycle and on the shape+amplitude features; compared with steps 8 and 11. |
 | opt. | `notebooks/13_core_trends.py` | `.nc` + 11 labels | `results/13_core_{metrics,trends}_P{p}.csv`, `figures/P{p}/13_core_trends_P{p}.png` | Trends of the GMM upwelling cores (P95, noise excluded): background / peak / amplitude / annual mean per complete year 2003–2024, Theil–Sen + MK, BH-FDR over 3 regions × 3 metrics; ESA-CCI on the same regions (nearest MODIS pixel); sensitivity with all pixels and with the noise pixels. |
 | opt. | `notebooks/14_modis_drift_check.py` | MODIS + ESA-CCI `.nc`, 11 labels | `results/14_*.csv`, `figures/comparison/14_*.png` | Where MODIS and ESA-CCI diverge: ESA/MODIS ratio on matched 0.25° cell-months by Chl class and core region (trend, Pettitt change point, 2021 MODIS processing-version step), valid-retrieval fraction per year, product trends on matched samples, per-cell map of the ratio trend. |
-| opt. | `notebooks/15_method_trend_comparison.py` | `.nc` + 08/11/12 labels | `results/15_method_{regions,trends}_P{p}.csv`, `figures/P{p}/15_method_trends_P{p}.png` | Same regional-trend procedure (MODIS, 2003–2024) for every regionalisation (K-means, HDBSCAN-PCA, GMM all/core/shape, spatial Ward, SOM); regions matched by regime (north permanent / south winter / south spring) from latitude and peak month; BH-FDR within each method. |
+| opt. | `notebooks/15_method_trend_comparison.py` | `.nc` + 08/11/12 labels | `results/15_method_{regions,trends}_P{p}.csv`, `figures/P{p}/15_method_trends_P{p}.png` | Same regional-trend procedure (MODIS, 2003–2024) for every regionalisation (K-means, HDBSCAN-PCA, GMM all/core/shape, spatial Ward, SOM); Ward at k = 3 and k = 4; regions matched by regime (north permanent / Cape Blanc early summer / south winter / spring / autumn) from latitude and peak month; run per percentile with `METHOD_PERCENTILE`; BH-FDR within each method. |
 | opt. | `paper3/cluster_trends_all_percentiles.py` | `.nc` | `paper3/results/`, `paper3/figures/` | Robustness check: clusters fixed at a reference percentile and reused for all higher percentiles. |
 
 **Running it.** `python run_all.py` (from the repository root) runs steps 1–6, then 8 and 9 (9 once per percentile) and 10. Options:

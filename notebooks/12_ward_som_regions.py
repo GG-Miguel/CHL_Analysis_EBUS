@@ -26,7 +26,8 @@ Env GMM_PERCENTILES-like selection: WARD_SOM_PERCENTILES (default 90,95,97.5).
 Outputs
   results/12_ward_som_P{pct}.npz, results/12_ward_summary.csv,
   results/12_som_nodes.csv, results/12_evaluation.csv
-  figures/P{pct}/12_ward_{features}_P{pct}.png, 12_som_{features}_P{pct}.png
+  figures/P{pct}/12_ward_{features}_P{pct}.png, 12_som_{features}_P{pct}.png,
+  figures/P{pct}/12_ward_k4_P{pct}.png (k = 4 maps and cycles, both feature sets)
 """
 
 import os
@@ -61,6 +62,9 @@ from src.visualization.maps import _add_map_basics
 warnings.simplefilter("ignore", RuntimeWarning)
 
 K_VALUES = (2, 3, 4, 5, 6)
+K_DETAIL = 4          # extra figure: at k = 4 the south splits across the shelf and
+                      # a Cape Blanc–Timiris region with a June peak appears
+K_COLORS = ["#d62728", "#1f77b4", "#2ca02c", "#ff7f0e", "#9467bd", "#8c564b"]
 SOM_ROWS, SOM_COLS, SOM_EPOCHS = 4, 5, 40
 SOM_GROUPS = 3
 EXTENT = [-25, -5, 10, 45]
@@ -78,6 +82,36 @@ def som_colors(rows, cols):
             a, b = r / max(rows - 1, 1), q / max(cols - 1, 1)
             out.append((1 - a) * ((1 - b) * c["tl"] + b * c["tr"]) + a * ((1 - b) * c["bl"] + b * c["br"]))
     return np.array(out)
+
+
+def plot_ward_k(wards, k, lat_s, lon_s, raw, doy, pct, path):
+    """Maps and geometric-mean cycles (IQR band) of the Ward regions at one k,
+    for each feature set."""
+    fig = plt.figure(figsize=(DOUBLE_COL_WIDTH, 4.3))
+    extent = EXTENT if lat_s.max() > 38 else [-21, -8, 10, 38]
+    for j, (fname, lab) in enumerate(wards.items()):
+        ax = fig.add_subplot(1, 2 * len(wards), 2 * j + 1, projection=ccrs.PlateCarree())
+        _add_map_basics(ax, extent=extent)
+        for c in range(k):
+            m = lab == c
+            ax.scatter(lon_s[m], lat_s[m], s=0.35 if len(lab) > 10000 else 0.8, color=K_COLORS[c],
+                       transform=ccrs.PlateCarree(), rasterized=True)
+        ax.set_title({"shape+amp": "shape + amplitude", "cycle": "seasonal cycle only"}.get(fname, fname), fontsize=6.5)
+        a2 = fig.add_subplot(1, 2 * len(wards), 2 * j + 2)
+        for c in range(k):
+            m = lab == c
+            lg = np.log10(raw[m])
+            q1, q3 = 10 ** np.nanpercentile(lg, [25, 75], axis=0)
+            a2.plot(doy, 10 ** np.nanmean(lg, axis=0), color=K_COLORS[c], lw=1,
+                    label=f"C{c} {lat_s[m].mean():.1f}°N, n={m.sum()}")
+            a2.fill_between(doy, q1, q3, color=K_COLORS[c], alpha=0.12, lw=0)
+        a2.set_yscale("log"); a2.set_xlabel("Day of year", fontsize=6); a2.tick_params(labelsize=5)
+        a2.set_ylabel("Chl-a (mg m⁻³, geometric mean; band IQR)", fontsize=5.5)
+        a2.legend(frameon=False, fontsize=4.5, loc="lower left")
+    fig.suptitle(f"Spatially constrained Ward, k = {k} — P{pct} ({len(lat_s)} pixels)", fontsize=7.5, y=1.02)
+    plt.tight_layout()
+    save_nature(fig, path)
+    plt.close(fig)
 
 
 def describe(labels, lat_s, raw, doy):
@@ -253,6 +287,9 @@ for pct in PERCENTILES:
         save_nature(fig, f"figures/P{pct}/12_som_{tag}_P{pct}.png")
         plt.close(fig)
 
+    kd = list(K_VALUES).index(K_DETAIL)
+    plot_ward_k({f: saved[f"ward_{f.replace('+', '_')}"][kd] for f in feats}, K_DETAIL,
+                lat_s, lon_s, raw, doy, pct, f"figures/P{pct}/12_ward_k{K_DETAIL}_P{pct}.png")
     np.savez(f"results/12_ward_som_P{pct}.npz", k_values=np.array(K_VALUES), lat_sel=lat_s, lon_sel=lon_s,
              ys_idx=ys_all[sel], xs_idx=xs_all[sel], **saved)
     print(f"  done in {time.time() - t0:.0f}s")

@@ -23,8 +23,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import xarray as xr
 
-# Make src/ imports available when running from the repo root
-ROOT = Path(__file__).resolve().parent
+# Make src/ imports available (this file lives in scripts/data_prep/)
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from src.utils.config import (

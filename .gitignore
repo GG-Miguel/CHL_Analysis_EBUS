@@ -11,8 +11,10 @@
 /raw/
 
 # ===== Results (computed outputs) =====
-# CSV summaries produced by the notebooks
+# CSV summaries and cluster labels produced by the notebooks (regenerable)
 /results/*.csv
+/results/*.npz
+/results/*.npy
 
 # ===== Figures (rendered outputs) =====
 /figures/**/*.png
@@ -22,6 +24,14 @@
 /figures/*.svg
 /figures/*.eps
 /figures/*.tiff
+
+# ===== Archive =====
+# Outputs of retired exploratory scripts (kept locally only)
+/archive/outputs/
+
+# ===== Presentations =====
+# Decks are rebuilt from presentaciones/build.js
+presentaciones/*.pptx
 
 # ===== Python =====
 __pycache__/

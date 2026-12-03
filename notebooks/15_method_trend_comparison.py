@@ -8,7 +8,7 @@ procedure for every regionalisation:
   HDBSCAN-PCA (08)        3 PCs, noise excluded
   GMM shape+amp (11)      all pixels / core only (noise group excluded)
   GMM shape (11)          k from BIC elbow (7 at P95)
-  spatial Ward (12)       k = 3, shape+amp features and raw-cycle features
+  spatial Ward (12)       k = 3 and k = 4, shape+amp features and raw-cycle features
   SOM -> 3 groups (12)    shape+amp features and raw-cycle features
 
 For each region: regional mean MODIS-Aqua series → monthly → complete years
@@ -16,10 +16,18 @@ For each region: regional mean MODIS-Aqua series → monthly → complete years
 Theil–Sen + Mann–Kendall; BH-FDR within each method (regions × 3 metrics).
 ESA-CCI is not used: its coastal high-Chl series break in 2012 (notebook 14).
 
-Regions are matched across methods by regime, from the regional mean cycle:
-north permanent (mean latitude >= 19.5°N), south winter (peak Dec–Mar) or
-south spring (peak Apr–Jul); anything else is "other". The rule is printed
-with each region's latitude and peak month so the matching can be checked.
+Regions are matched across methods by regime, from the regional mean cycle
+(applied in this order):
+  Cape Blanc early summer  mean latitude 17–21.5°N and peak May–Jul
+  north permanent          mean latitude >= 19.5°N
+  south winter             peak Dec–Mar
+  south spring             peak Apr–Jul
+  south autumn             peak Sep–Nov
+  other                    anything else
+The two extra regimes were added on 2026-12-03 after seeing the k = 4 Ward
+regions (a June-peak region at Cape Blanc–Timiris and an autumn-peak region on
+the southern inner shelf). The rule is printed with each region's latitude and
+peak month so the matching can be checked.
 
 Env METHOD_PERCENTILE (default 95).
 
@@ -54,7 +62,8 @@ _p = os.environ.get("METHOD_PERCENTILE", "95")
 PCT = float(_p) if "." in _p else int(_p)
 YEARS = (2003, 2024)
 NORTH_LAT = 19.5
-REGIMES = ["south winter", "south spring", "north permanent", "other"]
+CAPE_BLANC_LAT = (17.0, 21.5)
+REGIMES = ["south winter", "south spring", "south autumn", "Cape Blanc early summer", "north permanent", "other"]
 METRIC_TITLES = {"background_mean": "Background (3 lowest months)", "peak_mean": "Peak (annual max)",
                  "seasonal_amplitude": "Amplitude (peak − background)"}
 t0 = time.time()
@@ -82,9 +91,11 @@ methods["GMM shape (11)"] = (f11, z11["labels_shape"], lat11)
 f12p = Path(f"results/12_ward_som_P{PCT}.npz")
 if f12p.exists():
     z12, f12, lat12 = load_keys(f12p)
-    k3 = list(z12["k_values"]).index(3)
+    k3, k4 = list(z12["k_values"]).index(3), list(z12["k_values"]).index(4)
     methods["spatial Ward shape+amp (12)"] = (f12, z12["ward_shape_amp"][k3], lat12)
     methods["spatial Ward cycle (12)"] = (f12, z12["ward_cycle"][k3], lat12)
+    methods["spatial Ward shape+amp k=4 (12)"] = (f12, z12["ward_shape_amp"][k4], lat12)
+    methods["spatial Ward cycle k=4 (12)"] = (f12, z12["ward_cycle"][k4], lat12)
     methods["SOM shape+amp (12)"] = (f12, z12["som_group_shape_amp"], lat12)
     methods["SOM cycle (12)"] = (f12, z12["som_group_cycle"], lat12)
 
@@ -98,12 +109,16 @@ for mname, (flat, lab, lat) in methods.items():
         clim = mon.groupby(mon.index.month).mean()
         peak_month = int(clim.idxmax())
         lat_mean = float(lat[lab == c].mean())
-        if lat_mean >= NORTH_LAT:
+        if CAPE_BLANC_LAT[0] <= lat_mean < CAPE_BLANC_LAT[1] and peak_month in (5, 6, 7):
+            regime = "Cape Blanc early summer"
+        elif lat_mean >= NORTH_LAT:
             regime = "north permanent"
         elif peak_month in (12, 1, 2, 3):
             regime = "south winter"
         elif peak_month in (4, 5, 6, 7):
             regime = "south spring"
+        elif peak_month in (9, 10, 11):
+            regime = "south autumn"
         else:
             regime = "other"
         reg_rows.append(dict(method=mname, cluster=int(c), regime=regime, n_pixels=int(idx.size),
@@ -140,15 +155,17 @@ with pd.option_context("display.width", 250, "display.max_rows", 300):
 
 # ---------------- figure ----------------
 mnames = list(methods)
-colors = plt.cm.tab10(np.linspace(0, 1, 10))[: len(mnames)]
-fig, axes = plt.subplots(1, 3, figsize=(DOUBLE_COL_WIDTH, 3.4), sharey=True)
-ypos = {r: i for i, r in enumerate(["north permanent", "south spring", "south winter", "other"])}
+colors = plt.cm.tab20(np.linspace(0, 1, 20))[: len(mnames)]
+fig, axes = plt.subplots(1, 3, figsize=(DOUBLE_COL_WIDTH, 4.2), sharey=True)
+present = [r for r in ["north permanent", "Cape Blanc early summer", "south spring", "south winter",
+                       "south autumn", "other"] if r in set(tr["regime"])]
+ypos = {r: i for i, r in enumerate(present)}
 for ax, m in zip(axes, FAMILY_METRICS):
     sub = tr[tr["metric"] == m]
     for j, mn in enumerate(mnames):
         s = sub[sub["method"] == mn]
         for _, r in s.iterrows():
-            y = ypos[r["regime"]] + (j - len(mnames) / 2) * 0.07
+            y = ypos[r["regime"]] + (j - len(mnames) / 2) * 0.06
             base = r["mean"] if r["mean"] > 0 else np.nan
             lo, hi = 100 * r["ci_lo"] / base, 100 * r["ci_hi"] / base
             ax.plot([lo, hi], [y, y], color=colors[j], lw=0.5)
