@@ -28,8 +28,10 @@ Method (parameters fixed before running)
   Upwelling index   UI = (tau · a) / (rho_w f) × 100, rho_w = 1025 kg m-3,
                     f = 2 Ω sin(lat): offshore Ekman transport in m3 s-1 per
                     100 m of coast; positive = upwelling-favourable.
-  Monthly           mean of valid days, month valid if >= 15 valid days; also
-                    the fraction of valid days with UI > 0.
+  Monthly           mean of valid days; month valid by the WMO "11/5" rule
+                    (at most 10 missing days and no run of 5 or more
+                    consecutive missing days; WMO-No. 1203, 2017); also the
+                    fraction of valid days with UI > 0.
   Annual            year valid if >= 10 valid months: annual mean = mean of the
                     monthly climatology + mean monthly anomaly of the year
                     (no seasonal bias from missing months); top3 = mean of the
@@ -38,10 +40,25 @@ Method (parameters fixed before running)
                     upwelling season does not lower top3); upwelling-day
                     fraction.
   Trends            Theil–Sen + Mann–Kendall (Hamed–Rao variance correction
-                    for serial correlation) of annual mean and
-                    top3, 2003–2024 (>= 15 valid years) and over the whole
-                    record (>= 20 valid years); BH-FDR over stations × 2
-                    metrics within each period.
+                    for serial correlation) of annual mean and top3, in two
+                    periods: 2003–2024, and the full record = the longest
+                    stretch of complete years (up to the last complete year)
+                    with no gap longer than TREND_MAX_GAP years.
+  Trend validity    (fixed before looking at the trends) a trend is valid only
+                    if (1) coverage: >= 80 % of the years of the period are
+                    valid (WMO-No. 1203 normals rule), no more than 3
+                    consecutive missing years, the first / last valid year
+                    within 2 years of the period ends, and >= 20 valid years
+                    for the full record; (2) homogeneity of the observing
+                    practice: no Pettitt change point (p < 0.05) with a step
+                    >= 5 percentage points in the yearly share of reports
+                    without a direction (calm + VRB). Those reports are zero
+                    stress, so a step of 5 points shifts the index by ~5 %
+                    whatever the real wind did. A Pettitt test on the annual
+                    UI itself is reported as a diagnostic only (a real shift
+                    is possible). BH-FDR over the valid trends (stations × 2
+                    metrics) within each period; invalid trends are reported
+                    with their reason and left out of the FDR family.
   Chl link          every patch–station pair of stations_cores_P95.csv (core
                     patches rebuilt exactly as in the download script):
                     monthly mean Chl of the patch (log10), 2003–2024;
@@ -85,7 +102,7 @@ from src.utils.config import DATA_DIR, MODISA_FILE
 from src.preprocessing.ingestion import load_chlorophyll_dataset
 from src.models.clustering import pixel_neighbour_graph
 from src.statistics.regional import regional_monthly
-from src.statistics.significance import mann_kendall, fdr_bh
+from src.statistics.significance import mann_kendall, fdr_bh, pettitt_test
 from src.visualization.maps import _add_map_basics
 
 warnings.simplefilter("ignore", RuntimeWarning)
@@ -98,8 +115,10 @@ RHO_A, CD, RHO_W, OMEGA = 1.22, 1.3e-3, 1025.0, 7.2921e-5
 KT = 0.514444
 MAX_KT = 50
 COAST_RADIUS_KM = 150
-MIN_DAYS, MIN_MONTHS = 15, 10
-MIN_YEARS_PERIOD, MIN_YEARS_FULL = 15, 20
+MONTH_MAX_MISSING, MONTH_MAX_RUN = 10, 4             # WMO 11/5 rule
+MIN_MONTHS = 10
+TREND_MIN_FRAC, TREND_MAX_GAP, TREND_END_TOL, MIN_YEARS_FULL = 0.8, 3, 2, 20
+HOMOG_P, HOMOG_STEP = 0.05, 5.0                     # Pettitt on the yearly % of calm + VRB reports
 PATCH_GAP, MIN_PATCH = 0.15, 100                    # as scripts/data_prep/download_iem_asos_wind.py
 REGIME_NAMES = {0: "C0 south spring", 1: "C1 south winter", 2: "C2 north permanent"}
 REGIME_COLORS = {0: "#d62728", 1: "#1f77b4", 2: "#2ca02c"}
@@ -136,7 +155,7 @@ for sid, s in stations.iterrows():
 print(f"Coast axes done ({time.time() - t0:.0f}s)")
 
 # ---------------- wind → daily UI ----------------
-daily, st_rows = {}, []
+daily, st_rows, nodir = {}, [], {}
 for sid in ORDER:
     s = stations.loc[sid]
     w = pd.read_csv(WIND_DIR / f"asos_wind_{sid}.csv", usecols=["valid", "drct", "sknt"])
@@ -154,6 +173,7 @@ for sid in ORDER:
     w["tx"], w["ty"] = RHO_A * CD * spd * u, RHO_A * CD * spd * v
     w.loc[vrb, ["tx", "ty"]] = 0.0                                      # VRB: no mean direction → zero stress
     w["day"], w["slot"] = w["valid"].dt.floor("D"), w["valid"].dt.hour // 3
+    nodir[sid] = 100 * ((w["sknt"] == 0) | vrb).groupby(w["valid"].dt.year).mean()
     sl = w.groupby(["day", "slot"])[["tx", "ty"]].mean()
     present = sl.reset_index().groupby("slot")["day"].nunique() / w["day"].nunique()
     slots = sorted(present[present >= 0.5].index.tolist())
@@ -181,7 +201,14 @@ for sid in ORDER:
     d = daily[sid]
     g = d["ui"].resample("MS")
     m = pd.DataFrame({"ui": g.mean(), "n_days": g.count(), "upw_frac": (d["ui"] > 0).resample("MS").mean()})
-    m = m[m["n_days"] >= MIN_DAYS]
+    # WMO 11/5 rule on the calendar days of each month
+    have = pd.Series(1, index=d.index).reindex(pd.date_range(m.index.min(), m.index.max() + pd.offsets.MonthEnd(0),
+                                                            freq="D"), fill_value=0)
+    miss = have.eq(0)
+    run = miss.groupby((~miss).cumsum()).cumsum()                   # length of the current missing run
+    m["missing_days"] = miss.resample("MS").sum().reindex(m.index)
+    m["max_missing_run"] = run.resample("MS").max().reindex(m.index)
+    m = m[(m["missing_days"] <= MONTH_MAX_MISSING) & (m["max_missing_run"] <= MONTH_MAX_RUN)]
     monthly[sid] = m
     mon_rows.append(m.assign(station=sid).reset_index(names="month"))
     clim = m["ui"].groupby(m.index.month).mean()
@@ -212,16 +239,66 @@ with pd.option_context("display.width", 250):
                   "spikes_removed", "variable_dir_zero_stress", "valid_days", "valid_years", "first_year",
                   "last_year", "valid_years_2003_2024"]].round(1).to_string(index=False))
 
-# ---------------- trends ----------------
+# ---------------- trends (with validity checks) ----------------
+last_day = max(d.index.max() for d in daily.values())
+LAST_COMPLETE_YEAR = last_day.year if (last_day.month, last_day.day) == (12, 31) else last_day.year - 1
+
+
+def full_record_span(years):
+    """Longest stretch of valid years (<= LAST_COMPLETE_YEAR) with no gap longer than TREND_MAX_GAP."""
+    ys = sorted(y for y in years if y <= LAST_COMPLETE_YEAR)
+    if not ys:
+        return None
+    segs, start = [], ys[0]
+    for a, b in zip(ys[:-1], ys[1:]):
+        if b - a - 1 > TREND_MAX_GAP:
+            segs.append((start, a))
+            start = b
+    segs.append((start, ys[-1]))
+    return max(segs, key=lambda ab: (ab[1] - ab[0], ab[1]))
+
+
 tr_rows = []
-for period, (y0, y1), nmin in (("2003–2024", YEARS, MIN_YEARS_PERIOD), ("full record", (1900, 2100), MIN_YEARS_FULL)):
+for period in ("2003–2024", "full record"):
     for sid in ORDER:
-        a = ann[(ann["station"] == sid) & ann["year"].between(y0, y1)]
+        ys_all = ann.loc[ann["station"] == sid, "year"].tolist()
+        span = YEARS if period == "2003–2024" else full_record_span(ys_all)
+        if span is None:
+            continue
+        y0, y1 = span
+        a = ann[(ann["station"] == sid) & ann["year"].between(y0, y1)].sort_values("year")
+        ys = a["year"].tolist()
+        n_period = y1 - y0 + 1
+        gaps = np.diff([y0 - 1] + ys + [y1 + 1]) - 1 if ys else np.array([n_period])
+        max_gap = int(gaps[1:-1].max()) if len(ys) > 1 else (0 if ys else n_period)
+        cov = len(ys) / n_period
+        reasons = []
+        if cov < TREND_MIN_FRAC:
+            reasons.append(f"{100 * cov:.0f}% of years")
+        if max_gap > TREND_MAX_GAP:
+            reasons.append(f"gap {max_gap} yr")
+        if ys and (ys[0] - y0 > TREND_END_TOL or y1 - ys[-1] > TREND_END_TOL):
+            reasons.append(f"covers {ys[0]}–{ys[-1]}")
+        if period == "full record" and len(ys) < MIN_YEARS_FULL:
+            reasons.append(f"{len(ys)} yr < {MIN_YEARS_FULL}")
+        # homogeneity of the observing practice: yearly share of calm + VRB reports
+        nd = nodir[sid].reindex(ys).dropna()
+        pt = pettitt_test(nd.values) if len(nd) >= 8 else {"index": -1, "p_value": np.nan}
+        step = (float(nd.iloc[pt["index"] + 1:].median() - nd.iloc[:pt["index"] + 1].median())
+                if pt["index"] >= 0 else np.nan)
+        nd_year = int(nd.index[pt["index"] + 1]) if pt["index"] >= 0 else np.nan
+        if np.isfinite(pt["p_value"]) and pt["p_value"] < HOMOG_P and abs(step) >= HOMOG_STEP:
+            reasons.append(f"calm+VRB step {step:+.0f} pts in {nd_year}")
         for met in ("ui_mean", "ui_top3"):
-            row = dict(period=period, station=sid, metric=met, n_years=len(a),
-                       first_year=a["year"].min() if len(a) else np.nan, last_year=a["year"].max() if len(a) else np.nan,
-                       mean=a[met].mean())
-            if len(a) >= nmin:
+            row = dict(period=period, station=sid, metric=met, start=y0, end=y1, n_years=len(ys),
+                       first_year=ys[0] if ys else np.nan, last_year=ys[-1] if ys else np.nan,
+                       coverage_pct=100 * cov, max_gap_years=max_gap, mean=a[met].mean(),
+                       nodir_pct_median=float(nd.median()) if len(nd) else np.nan,
+                       nodir_break_p=pt["p_value"], nodir_break_year=nd_year, nodir_step_pts=step,
+                       valid=not reasons, invalid_reason="; ".join(reasons))
+            if len(ys) >= 8:
+                pu = pettitt_test(a[met].values)
+                row.update(ui_break_p=pu["p_value"], ui_break_year=int(ys[pu["index"] + 1]))
                 mk = mann_kendall(a[met].reset_index(drop=True), x=a["year"].values, method="hamed_rao")
                 row.update(slope_per_decade=mk["slope_per_decade"], slope_lo_per_decade=mk["slope_lo_per_decade"],
                            slope_hi_per_decade=mk["slope_hi_per_decade"], intercept=mk["intercept"],
@@ -230,15 +307,20 @@ for period, (y0, y1), nmin in (("2003–2024", YEARS, MIN_YEARS_PERIOD), ("full 
 tr = pd.DataFrame(tr_rows)
 tr["mk_q"] = np.nan
 for period, g in tr.groupby("period"):
-    ok = g["mk_p"].notna()
+    ok = g["valid"] & g["mk_p"].notna()
     tr.loc[g.index[ok], "mk_q"] = fdr_bh(g.loc[ok, "mk_p"].values)
 tr["pct_of_mean_per_decade"] = 100 * tr["slope_per_decade"] / tr["mean"]
 tr.to_csv("results/18_wind_ui_trends.csv", index=False)
-with pd.option_context("display.width", 250, "display.max_rows", 100):
+with pd.option_context("display.width", 250, "display.max_rows", 100, "display.max_colwidth", 60):
+    print(f"\n=== Trend validity (last complete year {LAST_COMPLETE_YEAR}) ===")
+    print(tr[tr["metric"] == "ui_mean"][["period", "station", "start", "end", "n_years", "coverage_pct",
+                                         "max_gap_years", "nodir_pct_median", "nodir_break_p", "nodir_break_year",
+                                         "nodir_step_pts", "valid", "invalid_reason"]].round(3).to_string(index=False))
     print("\n=== Trends of the upwelling index (m3 s-1 per 100 m, per decade) ===")
-    print(tr.dropna(subset=["mk_p"])[["period", "station", "metric", "n_years", "first_year", "last_year", "mean",
-                                      "slope_per_decade", "slope_lo_per_decade", "slope_hi_per_decade", "mk_p",
-                                      "mk_q"]].round(3).to_string(index=False))
+    print(tr.dropna(subset=["mk_p"])[["period", "station", "metric", "valid", "n_years", "start", "end", "mean",
+                                      "slope_per_decade", "slope_lo_per_decade", "slope_hi_per_decade",
+                                      "pct_of_mean_per_decade", "mk_p", "mk_q", "ui_break_p", "ui_break_year"]]
+          .round(3).to_string(index=False))
 
 # ---------------- Chl of the core patches ----------------
 ds = load_chlorophyll_dataset(DATA_DIR / MODISA_FILE, apply_mask=False)
@@ -359,30 +441,42 @@ save_nature(fig, f"figures/P{PCT}/18_wind_ui_climatology.png")
 plt.close(fig)
 
 # ---------------- figure 2: annual series and trends ----------------
-fig, axes = plt.subplots(5, 2, figsize=(DOUBLE_COL_WIDTH, 6.2))
+X0 = 1978                                            # GOOY 1944–45 are isolated years, outside any trend period
+fig, axes = plt.subplots(5, 2, figsize=(DOUBLE_COL_WIDTH, 6.6), sharex=True)
 for ax, sid in zip(axes.T.ravel(), ORDER[::-1]):
-    a = ann[ann["station"] == sid]
+    a = ann[ann["station"] == sid].set_index("year")
+    a = a.reindex(range(int(a.index.min()), int(a.index.max()) + 1)) if len(a) else a   # NaN breaks the line at gaps
     ax.axvspan(YEARS[0], YEARS[1] + 1, color="0.93", lw=0)
-    ax.plot(a["year"] + 0.5, a["ui_mean"], "o-", color="k", lw=0.6, ms=1.8, mfc="white", mew=0.4, label="annual mean")
-    ax.plot(a["year"] + 0.5, a["ui_top3"], "s--", color="0.5", lw=0.5, ms=1.5, mfc="white", mew=0.4,
+    ax.plot(a.index + 0.5, a["ui_mean"], "o-", color="k", lw=0.6, ms=1.8, mfc="white", mew=0.4, label="annual mean")
+    ax.plot(a.index + 0.5, a["ui_top3"], "s--", color="0.5", lw=0.5, ms=1.5, mfc="white", mew=0.4,
             label="3 strongest months")
     txt = []
-    for period, col in (("2003–2024", "#1f77b4"), ("full record", "#d62728")):
-        t = tr[(tr["period"] == period) & (tr["station"] == sid) & (tr["metric"] == "ui_mean")].iloc[0]
-        if np.isfinite(t.get("mk_p", np.nan)):
+    for period, col, lw in (("full record", "#d62728", 1.4), ("2003–2024", "#1f77b4", 0.9)):
+        t = tr[(tr["period"] == period) & (tr["station"] == sid) & (tr["metric"] == "ui_mean")]
+        if t.empty:
+            continue
+        t = t.iloc[0]
+        lab = "2003–24" if period == "2003–2024" else f"{t.start}–{str(t.end)[-2:]}"
+        if t.valid and np.isfinite(t.get("mk_p", np.nan)):
             yy = np.array([t.first_year, t.last_year])
-            ax.plot(yy + 0.5, t.intercept + t.slope_per_decade / 10 * yy, color=col, lw=1)
+            ax.plot(yy + 0.5, t.intercept + t.slope_per_decade / 10 * yy, color=col, lw=lw)
             sig = "**" if t.mk_q < 0.05 else ("*" if t.mk_p < 0.05 else ("·" if t.mk_p < 0.1 else ""))
-            txt.append(f"{period} {t.slope_per_decade:+.0f}{sig} (p {t.mk_p:.2f})")
-    ax.text(0.01, 1.03, f"{sid} {stations.loc[sid, 'name']}: " + (" · ".join(txt) + " /dec" if txt else "too few years"),
-            transform=ax.transAxes, fontsize=4.6)
+            txt.append(f"{lab}: {t.slope_per_decade:+.1f}{sig} /dec (p {t.mk_p:.2f})")
+        elif period == "2003–2024" or t.n_years >= 8:
+            txt.append(f"{lab}: not valid ({t.invalid_reason})")
+    ax.set_title(f"{sid} {stations.loc[sid, 'name']}", fontsize=5.5, loc="left", pad=2)
+    ax.text(0.01, 0.97, "\n".join(txt[::-1]), transform=ax.transAxes, fontsize=4.2, va="top")
     ax.tick_params(labelsize=4.8)
-    ax.set_xlim(min(a["year"].min() - 1, YEARS[0] - 1), 2027)
-axes[0, 0].legend(frameon=False, fontsize=4.5, loc="upper left")
+    ax.set_xlim(X0, 2027)
+    ax.margins(y=0.35)
+    if a.empty or a["ui_mean"].notna().sum() == 0:
+        ax.text(0.5, 0.4, "no valid year", transform=ax.transAxes, ha="center", fontsize=5, color="0.4")
+axes[0, 1].legend(frameon=False, fontsize=4.5, loc="lower right")
 axes[2, 0].set_ylabel("UI (m³ s⁻¹ per 100 m)", fontsize=5.5)
-fig.suptitle("Annual upwelling index at the airports (years with ≥ 10 valid months; grey = 2003–2024; "
-             "trend of the annual mean: blue 2003–2024, red full record; · p<0.1 * p<0.05 ** FDR q<0.05)",
-             fontsize=6, y=0.995)
+fig.suptitle("Annual upwelling index at the airports (years with ≥ 10 valid months, WMO 11/5 months; grey = 2003–2024; "
+             f"from {X0}). Trend of the annual mean only where valid\n(≥ 80 % of years, gaps ≤ 3 yr, ends covered, "
+             "no calm+VRB step): blue 2003–2024, red full record; · p<0.1 * p<0.05 ** FDR q<0.05",
+             fontsize=5.8, y=0.999)
 plt.tight_layout()
 save_nature(fig, f"figures/P{PCT}/18_wind_ui_annual.png")
 plt.close(fig)
