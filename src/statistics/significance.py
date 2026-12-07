@@ -22,11 +22,14 @@ Conventions
 * ``intercept_at_x0`` is the trend line evaluated at the first ``x``
   value (i.e. a "starting value" that is much more interpretable than
   the raw Theil–Sen intercept at ``x = 0``).
-* Mann–Kendall uses ``pymannkendall`` (Hamed & Rao 1998 variance
-  correction is applied automatically when ties are present); the
-  per-year slope reported alongside the MK statistics is re-computed
-  with Theil–Sen using the supplied ``x`` (pymannkendall itself
-  assumes integer-spaced x).
+* Mann–Kendall uses ``pymannkendall``. The default is the original test
+  (Kendall's variance with the tie correction), the same test that
+  ``pixel_trends`` vectorises. ``method="hamed_rao"`` applies the Hamed &
+  Rao (1998) variance correction for serial correlation instead (use it
+  for autocorrelated series, e.g. annual wind indices). The per-year
+  slope reported alongside the MK statistics is re-computed with
+  Theil–Sen using the supplied ``x`` (pymannkendall itself assumes
+  integer-spaced x).
 * For circular variables (e.g. day-of-year) we use cos/sin decomposition
   + Theil–Sen on each component, then convert the drift vector back to
   a direction in degrees.
@@ -159,12 +162,12 @@ def mann_kendall(
     y: pd.Series,
     x: Optional[Iterable] = None,
     alpha: float = 0.05,
+    method: str = "original",
 ) -> dict:
     """
-    Two-sided Mann–Kendall trend test (Hamed & Rao 1998 variance) with
-    Theil–Sen slope re-computed against the supplied ``x`` so the
-    slope is expressed in "units of y per year" (and per-decade via
-    ``slope_per_decade``).
+    Two-sided Mann–Kendall trend test with Theil–Sen slope re-computed
+    against the supplied ``x`` so the slope is expressed in "units of y
+    per year" (and per-decade via ``slope_per_decade``).
 
     Parameters
     ----------
@@ -172,6 +175,12 @@ def mann_kendall(
     x : array-like, optional
         Time coordinate in years. Defaults to ``np.arange(len(y))``.
     alpha : float
+    method : {"original", "hamed_rao"}
+        ``"original"`` (default): Kendall's variance with tie correction,
+        no correction for serial correlation. ``"hamed_rao"``: Hamed & Rao
+        (1998) variance correction for autocorrelation. MK is computed on
+        the NaN-dropped series, so for gappy series the lags are in
+        "valid samples", not years.
 
     Returns
     -------
@@ -198,7 +207,12 @@ def mann_kendall(
             "n": n,
         }
 
-    res = mk.original_test(arr, alpha=alpha)
+    if method == "original":
+        res = mk.original_test(arr, alpha=alpha)
+    elif method == "hamed_rao":
+        res = mk.hamed_rao_modification_test(arr, alpha=alpha)
+    else:
+        raise ValueError(f"unknown Mann–Kendall method {method!r}")
 
     # pymannkendall assumes integer-spaced x; recompute Theil–Sen with
     # the user's x so the slope is in "units of y per year".

@@ -108,6 +108,25 @@ def test_mann_kendall_too_few_points():
     assert np.isnan(res["p_value"])
 
 
+def test_mann_kendall_hamed_rao_option():
+    """method='hamed_rao' runs the autocorrelation-corrected test; the
+    default stays the original test; an unknown method raises."""
+    import pymannkendall as pmk
+    rng = np.random.default_rng(1)
+    y = np.cumsum(rng.normal(size=40))                      # strongly autocorrelated
+    res_o = mann_kendall(pd.Series(y))
+    res_h = mann_kendall(pd.Series(y), method="hamed_rao")
+    assert abs(res_o["p_value"] - pmk.original_test(y).p) < 1e-12
+    assert abs(res_h["p_value"] - pmk.hamed_rao_modification_test(y).p) < 1e-12
+    assert res_h["tau"] == res_o["tau"]
+    try:
+        mann_kendall(pd.Series(y), method="bogus")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unknown method should raise")
+
+
 def test_mann_kendall_per_decade_with_year_x():
     """MK slope_per_decade with year x should be 10× the per-year slope."""
     y = pd.Series(np.arange(15, dtype=float))
