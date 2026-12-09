@@ -15,7 +15,17 @@ Optional:
   RUN_SPATIAL_CLUSTER=1 legacy per-year spatial clustering (07_cluster_analysis)
   RUN_GMM=1             11 exploratory GMM clustering (+ noise/core) and
                         12 spatial Ward + SOM regions, 13 trends of the P95 cores,
-                        15 trends compared across clustering methods
+                        15 trends compared across clustering methods,
+                        16 regional time series (Ward cycle k = 4, P95),
+                        17 upwelling cores inside the P95 regimes (prototype,
+                        with the NOAA OISST check and Chl × SST classes;
+                        also at P90 and P97.5), 19 comparison of the core
+                        detections (GMM core, A, B, P97.5 threshold)
+  RUN_WIND=1            18 airport upwelling wind index vs the core patches (after
+                        17; needs the IEM METAR files of
+                        scripts/data_prep/download_iem_asos_wind.py)
+  RUN_SST4KM=1          20 Chl × SST classes with the 4 km MODIS-Aqua SST (after 17;
+                        needs scripts/data_prep/build_canary_modis_sst_erddap.py output)
                         (+ RUN_ESA_CCI=1: 14 MODIS vs ESA-CCI drift diagnostics)
 
 00_data_cleaning.py is a stand-alone utility (writes *_clean.nc, not used by
@@ -65,6 +75,16 @@ if _flag("RUN_GMM"):
     STEPS.append(("12_ward_som_regions.py", "notebooks/12_ward_som_regions.py", {}))
     STEPS.append(("13_core_trends.py", "notebooks/13_core_trends.py", {}))
     STEPS.append(("15_method_trend_comparison.py", "notebooks/15_method_trend_comparison.py", {}))
+    STEPS.append(("16_region_timeseries.py", "notebooks/16_region_timeseries.py", {}))
+    STEPS.append(("17_upwelling_cores.py", "notebooks/17_upwelling_cores.py", {}))
+    for p in ("90", "97.5"):
+        STEPS.append((f"17_upwelling_cores.py [P{p}]", "notebooks/17_upwelling_cores.py", {"CORE_PCT": p}))
+    STEPS.append(("19_core_detection_comparison.py", "notebooks/19_core_detection_comparison.py", {}))
+    if _flag("RUN_SST4KM"):
+        for p in ("95", "90", "97.5"):
+            STEPS.append((f"20_chlsst_4km.py [P{p}]", "notebooks/20_chlsst_4km.py", {"CORE_PCT": p}))
+    if _flag("RUN_WIND"):
+        STEPS.append(("18_wind_upwelling_index.py", "notebooks/18_wind_upwelling_index.py", {}))
     if _flag("RUN_ESA_CCI"):
         STEPS.append(("14_modis_drift_check.py", "notebooks/14_modis_drift_check.py", {}))
 if _flag("RUN_PIXEL_TRENDS", "1"):
