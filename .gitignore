@@ -32,6 +32,7 @@
 # ===== Presentations =====
 # Decks are rebuilt from presentaciones/build.js
 presentaciones/*.pptx
+presentaciones/**/*.pptx
 
 # ===== Python =====
 __pycache__/
