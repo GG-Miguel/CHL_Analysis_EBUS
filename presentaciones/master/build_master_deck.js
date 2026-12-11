@@ -242,7 +242,7 @@ s.addText([
   { text: `MODIS-Aqua L3b 8 días · 2002–2025 (tendencias en años completos 2003–2024) · Oceanografía Física, ULPGC · ${DATE}`,
     options: { fontSize: 16 } },
 ], { placeholder: "body" });
-s.addNotes("Presentación conjunta de todos los resultados del análisis (notebooks 02–20). Sustituye a los decks parciales: resultados P90/P97.5, series de clusters por percentil y núcleos/SST/viento. El cuerpo sigue el hilo del análisis; las series regionales de las nueve regionalizaciones en P90, P95 y P97.5 van en el anexo. Todos los números salen de presentaciones/master/data.json, generado desde los CSV de results/.");
+s.addNotes("Presentación conjunta de todos los resultados del análisis (notebooks 02–21). Sustituye a los decks parciales: resultados P90/P97.5, series de clusters por percentil y núcleos/SST/viento. El cuerpo sigue el hilo del análisis; las series regionales de las nueve regionalizaciones en P90, P95 y P97.5 van en el anexo. Todos los números salen de presentaciones/master/data.json, generado desde los CSV de results/.");
 
 // ---- mensaje principal
 s = content("El mensaje principal", "Introducción");
@@ -277,7 +277,7 @@ const parts = [
   ["Regionalizaciones", "11, 12, 15", "GMM, Ward espacial, SOM y comparación de métodos"],
   ["MODIS frente a ESA-CCI", "13, 14", "Tendencias de núcleos GMM y deriva entre productos"],
   ["Núcleos de afloramiento", "17, 19", "Detección del núcleo dentro de cada régimen"],
-  ["Clorofila × SST", "17, 20", "Núcleo = Chl alta + agua fría, con OISST y MODIS 4 km"],
+  ["Clorofila × SST", "17, 20, 21", "Núcleo = Chl alta + agua fría (OISST y MODIS 4 km); α_UI"],
   ["Viento", "18", "Índice de afloramiento con viento de aeropuertos"],
 ];
 parts.forEach(([t, nb, d], i) => {
@@ -752,10 +752,10 @@ source(s, "results/19_core_stability.csv");
 s.addNotes("El número de píxeles comunes es el dominio P97.5, que está contenido en P95 y P90.");
 
 // =====================================================================
-// 7. CLOROFILA × SST (17, 20)
+// 7. CLOROFILA × SST (17, 20, 21)
 // =====================================================================
 const SEC7 = "Clorofila × SST";
-divider(SEC7, "Clorofila × SST: núcleo = Chl alta y agua fría", "Notebooks 17 (NOAA OISST 0,25°) y 20 (MODIS-Aqua SST 4 km, 8 días)");
+divider(SEC7, "Clorofila × SST: núcleo = Chl alta y agua fría", "Notebooks 17 (NOAA OISST 0,25°), 20 (MODIS-Aqua SST 4 km, 8 días) y 21 (α_UI, tendencia costa–mar adentro)");
 
 s = content("Comprobación con OISST: ¿el núcleo es agua fría?", SEC7);
 fitImage(s, "P95/17_cores_sst_P95.png", { x: 0.4, y: 1.2, w: 8.0, h: 3.6 }, "Índice de afloramiento OISST con núcleo B, y cajas núcleo/resto del índice y de la correlación Chl–SST");
@@ -873,6 +873,109 @@ s = content("Tendencias por clase clorofila × SST (4 km)", SEC7);
 }
 source(s, "results/20_chlsst4km_trends_P95.csv");
 s.addNotes(`${MARKS} Clases con ≥ 50 píxeles; FDR sobre regímenes × clases × (pico, fondo, amplitud). Las tendencias con OISST (notebook 17) son equivalentes y están en results/17_cores_chlsst_trends_P95.csv.`);
+
+// ---- 21: α_UI (angular upwelling intensification index, Gutiérrez-Guerra et al., 2024)
+const AU = D.alpha_ui;
+const degCell = (a, e, o = {}) => {
+  const out = Math.abs(a) > e;
+  return TD(`${sgn(a)}° ± ${num(e)}`, Object.assign({ bold: out, color: out ? (a < 0 ? C.accent3 : C.accent1) : C.text1 }, o));
+};
+const degTxt = (a) => TD(`${sgn(a)}°`, { color: a < 0 ? C.accent3 : C.text1 });
+s = content("α_UI: la costa se calienta menos que mar adentro, sobre todo a 21,5–26°N", SEC7);
+fitImage(s, path.join(ROOT, "figures/21_alpha_ui_profile.png"), { x: 0.4, y: 1.2, w: 6.5, h: 5.7, align: "left" },
+  "Perfil latitudinal de α_UI a lo largo de la costa de Canarias, OISST 1982–2025 y 2003–2024, referencias OC1 fija y misma latitud");
+noteCard(s, 7.15, 1.25, 5.7, 2.35, "Índice α_UI (Gutiérrez-Guerra et al., 2024)", [
+  "Ángulo entre las tendencias de SST desestacionalizada en la costa y mar adentro (°C/década)",
+  "α > 0: la costa se calienta más despacio que el océano abierto → afloramiento relativo intensificado",
+  "Referencias: OC1 fija del artículo (29,75°N 16°W) o banda a 5° al oeste en la misma latitud",
+], { bullets: true, size: 12, headSize: 15 });
+{
+  const [pa, pb] = AU.profile;
+  const bands = pa.bands.map((b) => b.band);
+  const bandOf = (p, b) => p.bands.find((x) => x.band === b);
+  const rows = [
+    [TH("66 puntos costeros", { align: "left" }), TH(`${pa.period}\nOC1`), TH(`${pa.period}\nmisma lat`), TH(`${pb.period}\nOC1`), TH(`${pb.period}\nmisma lat`)],
+    ...bands.map((b) => [TD(b, { align: "left" }), degTxt(bandOf(pa, b).alpha_oc1), degTxt(bandOf(pa, b).alpha_same_lat),
+      degTxt(bandOf(pb, b).alpha_oc1), degTxt(bandOf(pb, b).alpha_same_lat)]),
+    [TD("Mediana", { align: "left", bold: true }), ...[pa.med_oc1, pa.med_same, pb.med_oc1, pb.med_same].map((v) => TD(`${sgn(v)}°`, { bold: true }))],
+    [TD("|α| > error MC", { align: "left" }), ...[[pa.sig_oc1, pa.n], [pa.sig_same, pa.n], [pb.sig_oc1, pb.n], [pb.sig_same, pb.n]].map(([a, n]) => TD(`${a} de ${n}`))],
+  ];
+  s.addTable(rows, TABLE({ x: 7.15, y: 3.75, w: 5.7, colW: [1.5, 1.05, 1.05, 1.05, 1.05], rowH: 0.32, fontSize: 11 }));
+  textBox(s, [{ text: `Mediana por banda de latitud. Error MC típico ±${num(pa.err_oc1)}° (1982–2025) y ±${num(pb.err_oc1)}° (2003–2024).`,
+    options: { fontSize: 10, color: C.accent5 } }], { x: 7.15, y: 6.65, w: 5.7, h: 0.35 });
+  s.addNotes(`Notebook 21, parte A. OISST v2.1 mensual (fichero del artículo, CanUS). La versión Python reproduce Figure1a.m del artículo con diferencias < 1e-13°. ` +
+    `OC1 se calienta ${num(pa.m_oc1, 2)} °C/década en ${pa.period} y ${num(pb.m_oc1, 2)} en ${pb.period}. ` +
+    pa.points.map((p) => `${p.point} (${num(p.up_lat, 1)}°N): ${sgn(p.alpha_oc1)}° ± ${num(p.err_oc1)} en ${pa.period}`).join("; ") + ". " +
+    "Las cruces de la figura (a) son los puntos donde la celda más cercana es tierra y el código MATLAB da pendiente costera nula; aquí se usa la celda oceánica más próxima. " +
+    "La banda 17–21,5°N (Mauritania, sur de Cabo Blanco) es la única con α negativo: allí la costa se calienta más que mar adentro.");
+}
+source(s, "results/21_alpha_ui_profile.csv · figures/21_alpha_ui_profile.png");
+
+s = content("α_UI por régimen: solo el norte (C2) se intensifica con todos los cálculos", SEC7);
+fitImage(s, path.join(ROOT, "figures/P95/21_alpha_ui_maps_P95.png"), { x: 0.4, y: 1.2, w: 5.6, h: 5.75, align: "left" },
+  "Mapas de α_UI 2003–2024 en los píxeles P95 con OISST y MODIS 4 km, α_UI por régimen y correlación con las tendencias de clorofila");
+{
+  const rows = [[TH("Régimen", { align: "left" }), TH("SST"), TH("Costa\n°C/déc"), TH("Misma lat\n°C/déc"), TH("α misma lat"), TH("OC1\n°C/déc"), TH("α OC1")]];
+  REG.forEach((r) => { let first = true; ["OISST 0.25°", "MODIS 4 km"].forEach((prod) => {
+    const g = (ref) => AU.regimes.find((x) => x.regime === r && x.product === prod && x.reference === ref);
+    const sl = g("same lat"), oc = g("OC1 fixed");
+    rows.push([first ? regCell(r) : TD(""), TD(prod.startsWith("OISST") ? "OISST" : "4 km"), TD(sgn(sl.m_up, 2)), TD(sgn(sl.m_oc, 2)),
+      degCell(sl.alpha, sl.err_mc), TD(sgn(oc.m_oc, 2)), degCell(oc.alpha, oc.err_mc)]);
+    first = false; }); });
+  s.addTable(rows, TABLE({ x: 6.2, y: 1.3, w: 6.65, colW: [1.75, 0.6, 0.7, 0.8, 1.15, 0.6, 1.05], rowH: 0.4, fontSize: 10.5 }));
+  const c2 = AU.regimes.filter((x) => x.regime === "C2 north permanent");
+  const south = AU.regimes.filter((x) => x.regime !== "C2 north permanent");
+  const oc1 = (prod) => AU.regimes.find((x) => x.product === prod && x.reference === "OC1 fixed").m_oc;
+  const mn = (a, k) => Math.min(...a.map((x) => x[k])), mx = (a, k) => Math.max(...a.map((x) => x[k]));
+  noteCard(s, 6.2, 4.4, 6.65, 2.45, "Lectura (serie media de cada régimen, 2003–2024)", [
+    { text: `C2: la costa no se calienta (${sgn(mn(c2, "m_up"), 2)} a ${sgn(mx(c2, "m_up"), 2)} °C/déc) y mar adentro sí: α ${sgn(mn(c2, "alpha"), 0)} a ${sgn(mx(c2, "alpha"), 0)}°, fuera del error en los 4 cálculos`, options: { color: RC.C2, bold: true } },
+    `C0 y C1, misma lat: |α| ≤ ${num(Math.max(...south.filter((x) => x.reference === "same lat").map((x) => Math.abs(x.alpha))), 0)}°, dentro del error. Con OC1: ±${num(Math.min(...south.filter((x) => x.reference === "OC1 fixed").map((x) => Math.abs(x.alpha))), 0)}–${num(Math.max(...south.filter((x) => x.reference === "OC1 fixed").map((x) => Math.abs(x.alpha))), 0)}°, pero de signo opuesto en OISST y 4 km`,
+    `OC1 se calienta menos a 4 km (${sgn(oc1("MODIS 4 km"), 2)}) que en OISST (${sgn(oc1("OISST 0.25°"), 2)} °C/déc): con OC1 fija el sur sale negativo a 4 km`,
+  ], { bullets: true, size: 12, headSize: 14 });
+}
+source(s, "results/21_alpha_ui_regimes_P95.csv · figures/P95/21_alpha_ui_maps_P95.png");
+s.addNotes("Notebook 21, partes B y C. α_UI de la serie media de cada régimen P95 (media de la SST mensual desestacionalizada de sus píxeles) frente a la referencia; error por Monte Carlo (10 000 realizaciones). " +
+  "En negrita: |α| mayor que el error MC. 'Misma lat' es la banda a 5° al oeste del índice UI_SST de los notebooks 17 y 20; para tendencias pequeñas α ≈ 57,3 × (tendencia mar adentro − tendencia costa), es decir, la tendencia de ese índice en grados. " +
+  "MODIS 4 km: media mensual de los compuestos de 8 días (≥ 2 por mes), bins con ≥ 70 % de meses válidos.");
+
+s = content("α_UI y clorofila: relación débil, y la señal del norte viene de 2019–2024", SEC7);
+{
+  const MET = [["background_mean", "Fondo"], ["peak_mean", "Pico"], ["seasonal_amplitude", "Amplitud"], ["annual_mean", "Media"]];
+  const rows = [[TH("ρ píxel α (misma lat) vs tendencia Chl", { align: "left" }), TH("SST"), TH("Píxeles"), ...MET.map((m) => TH(m[1]))]];
+  REG.forEach((r) => { let first = true; ["OISST 0.25°", "MODIS 4 km"].forEach((prod) => {
+    const g = (m) => AU.vs_chl.find((x) => x.regime === r && x.product === prod && x.reference === "same lat" && x.chl_metric === m);
+    rows.push([first ? regCell(r) : TD(""), TD(prod.replace("0.25", "0,25")), TD(int(g("annual_mean").n_pixels)),
+      ...MET.map(([m]) => { const v = g(m).spearman; return TD(num(v, 2), { bold: Math.abs(v) >= 0.3, color: v <= -0.3 ? C.accent3 : v >= 0.3 ? C.accent1 : C.text1 }); })]);
+    first = false; }); });
+  s.addTable(rows, TABLE({ x: 0.5, y: 1.3, w: 8.0, colW: [2.6, 1.1, 0.9, 0.85, 0.85, 0.85, 0.85], rowH: 0.36, fontSize: 11 }));
+}
+{
+  const per = AU.products.map((x) => x.period).filter((v, i, a) => a.indexOf(v) === i);
+  const rows = [[TH("Mediana α píxel", { align: "left" }), TH("Referencia"), TH(`${per[0]}\n4 km / OISST`), TH(`${per[1]}\n4 km / OISST`), TH(`ρ 4 km–OISST\n${per[0]}`)]];
+  REG.forEach((r) => { let first = true; ["same lat", "OC1 fixed"].forEach((ref) => {
+    const g = (p) => AU.products.find((x) => x.period === p && x.regime === r && x.reference === ref);
+    const a = g(per[0]), b = g(per[1]);
+    rows.push([first ? regCell(r) : TD(""), TD(ref === "same lat" ? "misma lat" : "OC1"),
+      TD(`${sgn(a.median_4km)}° / ${sgn(a.median_oisst)}°`), TD(`${sgn(b.median_4km)}° / ${sgn(b.median_oisst)}°`), TD(num(a.spearman_4km_vs_oisst, 2))]);
+    first = false; }); });
+  s.addTable(rows, TABLE({ x: 0.5, y: 4.15, w: 8.0, colW: [2.6, 1.1, 1.55, 1.55, 1.2], rowH: 0.36, fontSize: 11 }));
+  const c2 = AU.products.filter((x) => x.regime === "C2 north permanent");
+  const c2new = c2.filter((x) => x.period === per[0]), c2old = c2.filter((x) => x.period === per[1]);
+  const lo = (a) => Math.min(...a.flatMap((x) => [x.median_4km, x.median_oisst])), hi = (a) => Math.max(...a.flatMap((x) => [x.median_4km, x.median_oisst]));
+  const rC2 = AU.vs_chl.filter((x) => x.regime === "C2 north permanent" && x.reference === "same lat" && ["peak_mean", "seasonal_amplitude"].includes(x.chl_metric)).map((x) => x.spearman);
+  const rC1 = AU.vs_chl.filter((x) => x.regime === "C1 south winter" && x.product === "OISST 0.25°").map((x) => x.spearman);
+  noteCard(s, 8.75, 1.3, 4.1, 5.55, "Lectura", [
+    { text: `C2: más intensificación ↔ más subida del pico y la amplitud de Chl (ρ ${num(Math.min(...rC2), 2)}–${num(Math.max(...rC2), 2)}); el fondo no`, options: { color: RC.C2 } },
+    { text: `C1: relación negativa con OISST (ρ hasta ${num(Math.min(...rC1), 2)}), débil a 4 km`, options: { color: RC.C1 } },
+    { text: `C0: |ρ| ≤ ${num(Math.max(...AU.vs_chl.filter((x) => x.regime === "C0 south spring").map((x) => Math.abs(x.spearman))), 2)} y el signo depende de la referencia`, options: { color: RC.C0 } },
+    { text: `Con ${per[1]} el α de C2 baja de ${sgn(lo(c2new), 0)}…${sgn(hi(c2new), 0)}° a ${sgn(lo(c2old), 0)}…${sgn(hi(c2old), 0)}°: la señal del norte viene sobre todo de 2019–2024, también en OISST (no es el cambio de procesado de MODIS)`, options: { color: C.accent3, bold: true } },
+    "Sin p-valores: píxeles autocorrelacionados (~22 píxeles de Chl por celda OISST)",
+  ], { bullets: true, size: 12 });
+}
+source(s, "results/21_alpha_ui_{vs_chl_trends,products}_P95.csv");
+s.addNotes("Notebook 21, parte C. Arriba: Spearman entre el α_UI de cada píxel P95 (referencia misma latitud) y la tendencia de clorofila del píxel (notebook 10, % por década). Con OC1 fija los valores son parecidos en C2 (0,24–0,25 en pico, amplitud y media) y cambian en C0. " +
+  "Abajo: medianas de α por píxel con las dos SST y los dos periodos; 2003–2018 es un único procesado de MODIS SST (el cambio de 2019 fue de −0,09 °C, notebook 20). " +
+  "Cruce con el viento pendiente: solo la serie de Dakar es válida (sección 8).");
 
 // =====================================================================
 // 8. VIENTO (18)
@@ -1012,7 +1115,7 @@ s.addText("Conclusiones y próximos pasos", { placeholder: "title" });
 const concl = [
   ["Regímenes", "Sur primavera, sur invierno, Cabo Blanco y norte permanente son robustos a percentil y método. Elegir el percentil principal (P95 para núcleos) y una regionalización de referencia."],
   ["Tendencias", "Patrón de signo coherente (sur baja, norte sube en la periferia) sin significación tras FDR. Excluir 2002 y 2025 de las métricas de área y repetir."],
-  ["Núcleo y SST", "Núcleo = percentil fijo alto dentro de cada régimen + agua fría; Gi* como limpieza espacial; descartar A. En el norte, solo clorofila."],
+  ["Núcleo y SST", `Núcleo = percentil fijo alto dentro de cada régimen + agua fría; Gi* como limpieza espacial; descartar A. En el norte, solo clorofila. α_UI: el norte se intensifica (${((a) => `${sgn(Math.min(...a), 0)} a ${sgn(Math.max(...a), 0)}°`)(AU.regimes.filter((x) => x.regime === "C2 north permanent").map((x) => x.alpha))}), sobre todo por 2019–2024.`],
   ["Producto y viento", "MODIS como producto principal; ESA-CCI solo para estructura. Viento: homogeneizar series y comparar con ERA5."],
 ];
 concl.forEach(([t, b], i) => {

@@ -1,6 +1,6 @@
 {
- "git_head": "0f25cbc",
- "notebooks_uncommitted": true,
+ "git_head": "3012e93",
+ "notebooks_uncommitted": false,
  "area_trends": [
   {
    "metric": "area_km2_p85",
@@ -17766,6 +17766,1298 @@
     }
    ]
   }
+ },
+ "alpha_ui": {
+  "profile": [
+   {
+    "period": "1982–2025",
+    "n": 66,
+    "m_oc1": 0.2649578683722653,
+    "med_oc1": 7.430014245349995,
+    "med_same": 6.146125062182431,
+    "pos_oc1": 89.39393939393939,
+    "pos_same": 87.87878787878788,
+    "sig_oc1": 61,
+    "sig_same": 59,
+    "err_oc1": 1.9021552289010146,
+    "err_same": 1.867324299698205,
+    "bands": [
+     {
+      "band": "10–17°N",
+      "alpha_oc1": 3.1607389305,
+      "alpha_same_lat": 3.7202669947
+     },
+     {
+      "band": "17–21,5°N",
+      "alpha_oc1": -3.3039984323,
+      "alpha_same_lat": -2.6994168979
+     },
+     {
+      "band": "21,5–26°N",
+      "alpha_oc1": 14.0332323427,
+      "alpha_same_lat": 13.0486131716
+     },
+     {
+      "band": "26–32°N",
+      "alpha_oc1": 5.9505089332,
+      "alpha_same_lat": 5.3251090743
+     },
+     {
+      "band": "32–46°N",
+      "alpha_oc1": 8.0406623319,
+      "alpha_same_lat": 7.4902931382
+     }
+    ],
+    "points": [
+     {
+      "point": "UP2",
+      "up_lat": 24.898,
+      "alpha_oc1": 22.6943338273,
+      "err_oc1": 1.9429316317,
+      "alpha_same_lat": 21.9877147249,
+      "err_same_lat": 1.8983589898
+     },
+     {
+      "point": "UP1",
+      "up_lat": 32.1623,
+      "alpha_oc1": 15.5999800451,
+      "err_oc1": 1.8844651364,
+      "alpha_same_lat": 14.8755806434,
+      "err_same_lat": 1.8522599478
+     }
+    ]
+   },
+   {
+    "period": "2003–2024",
+    "n": 66,
+    "m_oc1": 0.3240728250863933,
+    "med_oc1": 14.60334134131526,
+    "med_same": 10.135673381461785,
+    "pos_oc1": 100.0,
+    "pos_same": 89.39393939393939,
+    "sig_oc1": 56,
+    "sig_same": 49,
+    "err_oc1": 5.01209083346348,
+    "err_same": 5.001651446573916,
+    "bands": [
+     {
+      "band": "10–17°N",
+      "alpha_oc1": 7.6944728219,
+      "alpha_same_lat": 3.3357553449
+     },
+     {
+      "band": "17–21,5°N",
+      "alpha_oc1": 5.3609370363,
+      "alpha_same_lat": -3.6806877183
+     },
+     {
+      "band": "21,5–26°N",
+      "alpha_oc1": 24.7526042998,
+      "alpha_same_lat": 18.6215293243
+     },
+     {
+      "band": "26–32°N",
+      "alpha_oc1": 13.9572733504,
+      "alpha_same_lat": 11.2734649308
+     },
+     {
+      "band": "32–46°N",
+      "alpha_oc1": 9.3238151193,
+      "alpha_same_lat": 10.6313392949
+     }
+    ],
+    "points": [
+     {
+      "point": "UP2",
+      "up_lat": 24.898,
+      "alpha_oc1": 34.0506030861,
+      "err_oc1": 5.0052677642,
+      "alpha_same_lat": 28.6505450104,
+      "err_same_lat": 4.9602148475
+     },
+     {
+      "point": "UP1",
+      "up_lat": 32.1623,
+      "alpha_oc1": 21.9089163104,
+      "err_oc1": 5.1616204698,
+      "alpha_same_lat": 22.2264894558,
+      "err_same_lat": 5.0903056486
+     }
+    ]
+   }
+  ],
+  "regimes": [
+   {
+    "regime": "C0 south spring",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "m_up": 0.1998716178,
+    "m_oc": 0.2265261428,
+    "alpha": 1.4607249008,
+    "err_mc": 5.6653492649,
+    "n_pixels": 3381,
+    "n_months_up": 264
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "m_up": 0.1998716178,
+    "m_oc": 0.3240728251,
+    "alpha": 6.6532409363,
+    "err_mc": 5.6222399264,
+    "n_pixels": 3381,
+    "n_months_up": 264
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "m_up": 0.3348725642,
+    "m_oc": 0.2924886244,
+    "alpha": -2.2106868292,
+    "err_mc": 5.5258172232,
+    "n_pixels": 3381,
+    "n_months_up": 261
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "m_up": 0.3348725642,
+    "m_oc": 0.2060645906,
+    "alpha": -6.8706339315,
+    "err_mc": 5.4407149279,
+    "n_pixels": 3381,
+    "n_months_up": 261
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "m_up": 0.2107663873,
+    "m_oc": 0.2469270031,
+    "alpha": 1.9685826024,
+    "err_mc": 4.7023093551,
+    "n_pixels": 3021,
+    "n_months_up": 264
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "m_up": 0.2107663873,
+    "m_oc": 0.3240728251,
+    "alpha": 6.0542716764,
+    "err_mc": 4.6852556235,
+    "n_pixels": 3021,
+    "n_months_up": 264
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "m_up": 0.3272462752,
+    "m_oc": 0.3539807359,
+    "alpha": 1.3724909562,
+    "err_mc": 4.6533306902,
+    "n_pixels": 3021,
+    "n_months_up": 261
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "m_up": 0.3272462752,
+    "m_oc": 0.2060645906,
+    "alpha": -6.4768407764,
+    "err_mc": 4.6272058341,
+    "n_pixels": 3021,
+    "n_months_up": 261
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "m_up": -0.0147738707,
+    "m_oc": 0.2065015072,
+    "alpha": 12.5140810709,
+    "err_mc": 4.6922440794,
+    "n_pixels": 4520,
+    "n_months_up": 264
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "m_up": -0.0147738707,
+    "m_oc": 0.3240728251,
+    "alpha": 18.8025192507,
+    "err_mc": 4.803076511,
+    "n_pixels": 4520,
+    "n_months_up": 264
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "m_up": -0.0302980079,
+    "m_oc": 0.1486573635,
+    "alpha": 10.1909332945,
+    "err_mc": 5.0690845599,
+    "n_pixels": 4520,
+    "n_months_up": 261
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "m_up": -0.0302980079,
+    "m_oc": 0.2060645906,
+    "alpha": 13.3790675834,
+    "err_mc": 5.0715191073,
+    "n_pixels": 4520,
+    "n_months_up": 261
+   }
+  ],
+  "classes": [
+   {
+    "regime": "C0 south spring",
+    "cls": "all",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "n_pixels": 3381,
+    "n_valid": 3381,
+    "median": 7.1014281869,
+    "q25": 3.7212449834,
+    "q75": 8.8342208413,
+    "pct_positive": 100.0
+   },
+   {
+    "regime": "C0 south spring",
+    "cls": "all",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "n_pixels": 3381,
+    "n_valid": 3380,
+    "median": -7.3442965661,
+    "q25": -10.9440393497,
+    "q75": -3.3525120581,
+    "pct_positive": 10.9467455621
+   },
+   {
+    "regime": "C0 south spring",
+    "cls": "all",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "n_pixels": 3381,
+    "n_valid": 3381,
+    "median": 2.4571923772,
+    "q25": -2.1293758863,
+    "q75": 4.6578788535,
+    "pct_positive": 61.6681455191
+   },
+   {
+    "regime": "C0 south spring",
+    "cls": "all",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "n_pixels": 3381,
+    "n_valid": 3380,
+    "median": -1.8298710344,
+    "q25": -3.6696015575,
+    "q75": -0.2229434224,
+    "pct_positive": 22.0414201183
+   },
+   {
+    "regime": "C0 south spring",
+    "cls": "upwelling core",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "n_pixels": 1367,
+    "n_valid": 1367,
+    "median": 8.2783229919,
+    "q25": 6.3610082262,
+    "q75": 10.6946738246,
+    "pct_positive": 100.0
+   },
+   {
+    "regime": "C0 south spring",
+    "cls": "upwelling core",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "n_pixels": 1367,
+    "n_valid": 1366,
+    "median": -7.1576937925,
+    "q25": -10.152607658,
+    "q75": -2.8980268393,
+    "pct_positive": 10.6881405564
+   },
+   {
+    "regime": "C0 south spring",
+    "cls": "upwelling core",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "n_pixels": 1367,
+    "n_valid": 1367,
+    "median": 3.5468388796,
+    "q25": 0.7342156776,
+    "q75": 7.0193290534,
+    "pct_positive": 80.1755669349
+   },
+   {
+    "regime": "C0 south spring",
+    "cls": "upwelling core",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "n_pixels": 1367,
+    "n_valid": 1366,
+    "median": -1.167751342,
+    "q25": -2.7291782702,
+    "q75": 0.3292709643,
+    "pct_positive": 29.8682284041
+   },
+   {
+    "regime": "C0 south spring",
+    "cls": "cold, lower Chl",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "n_pixels": 1972,
+    "n_valid": 1972,
+    "median": 5.7218825272,
+    "q25": 2.0556623573,
+    "q75": 8.1620779444,
+    "pct_positive": 100.0
+   },
+   {
+    "regime": "C0 south spring",
+    "cls": "cold, lower Chl",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "n_pixels": 1972,
+    "n_valid": 1972,
+    "median": -7.3439033638,
+    "q25": -11.501005132,
+    "q75": -3.5936511014,
+    "pct_positive": 11.3590263692
+   },
+   {
+    "regime": "C0 south spring",
+    "cls": "cold, lower Chl",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "n_pixels": 1972,
+    "n_valid": 1972,
+    "median": -0.0329383415,
+    "q25": -4.7301233351,
+    "q75": 3.6012480501,
+    "pct_positive": 48.0223123732
+   },
+   {
+    "regime": "C0 south spring",
+    "cls": "cold, lower Chl",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "n_pixels": 1972,
+    "n_valid": 1972,
+    "median": -2.5049663095,
+    "q25": -4.3122567309,
+    "q75": -0.9129187957,
+    "pct_positive": 15.0101419878
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "all",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "n_pixels": 3021,
+    "n_valid": 3021,
+    "median": 6.6268632112,
+    "q25": 2.6187953418,
+    "q75": 9.4710921567,
+    "pct_positive": 86.5276398544
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "all",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "n_pixels": 3021,
+    "n_valid": 2928,
+    "median": -8.8092141885,
+    "q25": -12.2906145324,
+    "q75": 1.849610858,
+    "pct_positive": 28.2786885246
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "all",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "n_pixels": 3021,
+    "n_valid": 3021,
+    "median": 2.1435079242,
+    "q25": -1.5519627574,
+    "q75": 4.4970509233,
+    "pct_positive": 61.5690168818
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "all",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "n_pixels": 3021,
+    "n_valid": 2928,
+    "median": 1.4521717407,
+    "q25": -1.1741035211,
+    "q75": 4.7782587808,
+    "pct_positive": 64.5491803279
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "upwelling core",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "n_pixels": 1075,
+    "n_valid": 1075,
+    "median": 8.6934771404,
+    "q25": 6.8087180263,
+    "q75": 10.1999938554,
+    "pct_positive": 99.9069767442
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "upwelling core",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "n_pixels": 1075,
+    "n_valid": 1002,
+    "median": -3.1661074964,
+    "q25": -9.5900629579,
+    "q75": 5.1035282656,
+    "pct_positive": 44.9101796407
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "upwelling core",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "n_pixels": 1075,
+    "n_valid": 1075,
+    "median": 3.1793688332,
+    "q25": 1.2511213821,
+    "q75": 6.1536014374,
+    "pct_positive": 80.1860465116
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "upwelling core",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "n_pixels": 1075,
+    "n_valid": 1002,
+    "median": 1.1501691012,
+    "q25": -1.0052000324,
+    "q75": 3.6208508295,
+    "pct_positive": 65.0698602794
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "high Chl, not cold",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "n_pixels": 624,
+    "n_valid": 624,
+    "median": 5.4802875479,
+    "q25": 1.1903056502,
+    "q75": 7.098611718,
+    "pct_positive": 82.8525641026
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "high Chl, not cold",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "n_pixels": 624,
+    "n_valid": 623,
+    "median": -9.5238088831,
+    "q25": -12.7198116753,
+    "q75": -7.6604552446,
+    "pct_positive": 0.1605136437
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "high Chl, not cold",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "n_pixels": 624,
+    "n_valid": 624,
+    "median": 3.8644833168,
+    "q25": -0.3566953864,
+    "q75": 5.1445129171,
+    "pct_positive": 74.358974359
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "high Chl, not cold",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "n_pixels": 624,
+    "n_valid": 623,
+    "median": 4.1233546688,
+    "q25": 0.6739340311,
+    "q75": 6.4658899646,
+    "pct_positive": 78.0096308186
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "cold, lower Chl",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "n_pixels": 486,
+    "n_valid": 486,
+    "median": 8.5172012748,
+    "q25": 6.9395461341,
+    "q75": 13.0395998406,
+    "pct_positive": 100.0
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "cold, lower Chl",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "n_pixels": 486,
+    "n_valid": 471,
+    "median": 3.6142604886,
+    "q25": 1.3080597723,
+    "q75": 5.6640853092,
+    "pct_positive": 79.6178343949
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "cold, lower Chl",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "n_pixels": 486,
+    "n_valid": 486,
+    "median": 2.3641785045,
+    "q25": -1.9857188597,
+    "q75": 4.6929112374,
+    "pct_positive": 59.2592592593
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "cold, lower Chl",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "n_pixels": 486,
+    "n_valid": 471,
+    "median": 0.2884817334,
+    "q25": -1.9461627269,
+    "q75": 2.5512369907,
+    "pct_positive": 54.3524416136
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "neither",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "n_pixels": 832,
+    "n_valid": 832,
+    "median": 1.1029227202,
+    "q25": -1.5225459485,
+    "q75": 3.5185455528,
+    "pct_positive": 64.0625
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "neither",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "n_pixels": 832,
+    "n_valid": 832,
+    "median": -12.431631909,
+    "q25": -14.8306619651,
+    "q75": -9.8708852136,
+    "pct_positive": 0.2403846154
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "neither",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "n_pixels": 832,
+    "n_valid": 832,
+    "median": -1.3047917509,
+    "q25": -3.6322918166,
+    "q75": 0.9699581399,
+    "pct_positive": 29.0865384615
+   },
+   {
+    "regime": "C1 south winter",
+    "cls": "neither",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "n_pixels": 832,
+    "n_valid": 832,
+    "median": 1.1585843179,
+    "q25": -1.63967228,
+    "q75": 4.710899088,
+    "pct_positive": 59.6153846154
+   },
+   {
+    "regime": "C2 north permanent",
+    "cls": "all",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "n_pixels": 4520,
+    "n_valid": 4514,
+    "median": 18.5410835569,
+    "q25": 14.6107846647,
+    "q75": 24.5053347471,
+    "pct_positive": 95.9902525476
+   },
+   {
+    "regime": "C2 north permanent",
+    "cls": "all",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "n_pixels": 4520,
+    "n_valid": 4092,
+    "median": 15.2567422224,
+    "q25": 8.6884497293,
+    "q75": 19.3912362269,
+    "pct_positive": 96.5786901271
+   },
+   {
+    "regime": "C2 north permanent",
+    "cls": "all",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "n_pixels": 4520,
+    "n_valid": 4514,
+    "median": 11.3872537446,
+    "q25": 8.7975843145,
+    "q75": 18.0368363565,
+    "pct_positive": 91.182986265
+   },
+   {
+    "regime": "C2 north permanent",
+    "cls": "all",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "n_pixels": 4520,
+    "n_valid": 4075,
+    "median": 11.9965740484,
+    "q25": 5.7271080251,
+    "q75": 16.1140651373,
+    "pct_positive": 94.2085889571
+   },
+   {
+    "regime": "C2 north permanent",
+    "cls": "upwelling core",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "n_pixels": 2346,
+    "n_valid": 2346,
+    "median": 18.9830268674,
+    "q25": 13.5664472195,
+    "q75": 26.07540393,
+    "pct_positive": 93.7340153453
+   },
+   {
+    "regime": "C2 north permanent",
+    "cls": "upwelling core",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "n_pixels": 2346,
+    "n_valid": 2051,
+    "median": 16.7308992787,
+    "q25": 8.5903200898,
+    "q75": 20.4095395799,
+    "pct_positive": 94.5392491468
+   },
+   {
+    "regime": "C2 north permanent",
+    "cls": "upwelling core",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "n_pixels": 2346,
+    "n_valid": 2346,
+    "median": 11.3872537446,
+    "q25": 8.7975843145,
+    "q75": 17.832963034,
+    "pct_positive": 85.5924978687
+   },
+   {
+    "regime": "C2 north permanent",
+    "cls": "upwelling core",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "n_pixels": 2346,
+    "n_valid": 2040,
+    "median": 12.6664201233,
+    "q25": 5.8869905046,
+    "q75": 16.2174232059,
+    "pct_positive": 92.2549019608
+   },
+   {
+    "regime": "C2 north permanent",
+    "cls": "cold, lower Chl",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "n_pixels": 2133,
+    "n_valid": 2133,
+    "median": 18.1500392823,
+    "q25": 15.3492543538,
+    "q75": 23.5054788699,
+    "pct_positive": 99.1092358181
+   },
+   {
+    "regime": "C2 north permanent",
+    "cls": "cold, lower Chl",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "n_pixels": 2133,
+    "n_valid": 2022,
+    "median": 14.186331736,
+    "q25": 8.8584711242,
+    "q75": 18.0717537713,
+    "pct_positive": 99.5548961424
+   },
+   {
+    "regime": "C2 north permanent",
+    "cls": "cold, lower Chl",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "n_pixels": 2133,
+    "n_valid": 2133,
+    "median": 11.0055526617,
+    "q25": 9.003267228,
+    "q75": 19.8744925297,
+    "pct_positive": 97.9840600094
+   },
+   {
+    "regime": "C2 north permanent",
+    "cls": "cold, lower Chl",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "n_pixels": 2133,
+    "n_valid": 2016,
+    "median": 11.4492061051,
+    "q25": 5.7433807024,
+    "q75": 16.0276803372,
+    "pct_positive": 96.875
+   }
+  ],
+  "vs_chl": [
+   {
+    "regime": "C0 south spring",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "chl_metric": "background_mean",
+    "n_pixels": 1476,
+    "spearman": 0.1683858764
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "chl_metric": "peak_mean",
+    "n_pixels": 1476,
+    "spearman": 0.2260556534
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "chl_metric": "seasonal_amplitude",
+    "n_pixels": 1476,
+    "spearman": 0.2293052374
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "chl_metric": "annual_mean",
+    "n_pixels": 1476,
+    "spearman": 0.1546051518
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "chl_metric": "background_mean",
+    "n_pixels": 1476,
+    "spearman": -0.1457521694
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "chl_metric": "peak_mean",
+    "n_pixels": 1476,
+    "spearman": 0.1638935237
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "chl_metric": "seasonal_amplitude",
+    "n_pixels": 1476,
+    "spearman": 0.1680147863
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "chl_metric": "annual_mean",
+    "n_pixels": 1476,
+    "spearman": 0.1602819029
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "chl_metric": "background_mean",
+    "n_pixels": 1476,
+    "spearman": 0.0987900766
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "chl_metric": "peak_mean",
+    "n_pixels": 1476,
+    "spearman": 0.0424787568
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "chl_metric": "seasonal_amplitude",
+    "n_pixels": 1476,
+    "spearman": 0.0458010502
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "chl_metric": "annual_mean",
+    "n_pixels": 1476,
+    "spearman": -0.0197617727
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "chl_metric": "background_mean",
+    "n_pixels": 1476,
+    "spearman": 0.100572107
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "chl_metric": "peak_mean",
+    "n_pixels": 1476,
+    "spearman": 0.0674581328
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "chl_metric": "seasonal_amplitude",
+    "n_pixels": 1476,
+    "spearman": 0.0636843002
+   },
+   {
+    "regime": "C0 south spring",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "chl_metric": "annual_mean",
+    "n_pixels": 1476,
+    "spearman": 0.0610239595
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "chl_metric": "background_mean",
+    "n_pixels": 757,
+    "spearman": -0.2711415401
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "chl_metric": "peak_mean",
+    "n_pixels": 757,
+    "spearman": -0.2529188756
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "chl_metric": "seasonal_amplitude",
+    "n_pixels": 757,
+    "spearman": -0.2131584354
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "chl_metric": "annual_mean",
+    "n_pixels": 757,
+    "spearman": -0.343963809
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "chl_metric": "background_mean",
+    "n_pixels": 719,
+    "spearman": 0.0328482895
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "chl_metric": "peak_mean",
+    "n_pixels": 719,
+    "spearman": -0.0555614421
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "chl_metric": "seasonal_amplitude",
+    "n_pixels": 719,
+    "spearman": -0.0481889631
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "chl_metric": "annual_mean",
+    "n_pixels": 719,
+    "spearman": -0.0013099154
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "chl_metric": "background_mean",
+    "n_pixels": 757,
+    "spearman": -0.4868298305
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "chl_metric": "peak_mean",
+    "n_pixels": 757,
+    "spearman": -0.3589736274
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "chl_metric": "seasonal_amplitude",
+    "n_pixels": 757,
+    "spearman": -0.3079644757
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "chl_metric": "annual_mean",
+    "n_pixels": 757,
+    "spearman": -0.5034126386
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "chl_metric": "background_mean",
+    "n_pixels": 719,
+    "spearman": -0.1410594579
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "chl_metric": "peak_mean",
+    "n_pixels": 719,
+    "spearman": -0.1953362635
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "chl_metric": "seasonal_amplitude",
+    "n_pixels": 719,
+    "spearman": -0.171862292
+   },
+   {
+    "regime": "C1 south winter",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "chl_metric": "annual_mean",
+    "n_pixels": 719,
+    "spearman": -0.1964726491
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "chl_metric": "background_mean",
+    "n_pixels": 4195,
+    "spearman": 0.0726383534
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "chl_metric": "peak_mean",
+    "n_pixels": 4195,
+    "spearman": 0.2445800854
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "chl_metric": "seasonal_amplitude",
+    "n_pixels": 4195,
+    "spearman": 0.2454776109
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "OISST 0.25°",
+    "reference": "OC1 fixed",
+    "chl_metric": "annual_mean",
+    "n_pixels": 4195,
+    "spearman": 0.2510898001
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "chl_metric": "background_mean",
+    "n_pixels": 3930,
+    "spearman": 0.0828036998
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "chl_metric": "peak_mean",
+    "n_pixels": 3930,
+    "spearman": 0.2460972214
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "chl_metric": "seasonal_amplitude",
+    "n_pixels": 3930,
+    "spearman": 0.2415953705
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "MODIS 4 km",
+    "reference": "OC1 fixed",
+    "chl_metric": "annual_mean",
+    "n_pixels": 3930,
+    "spearman": 0.2539186117
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "chl_metric": "background_mean",
+    "n_pixels": 4195,
+    "spearman": 0.0293088015
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "chl_metric": "peak_mean",
+    "n_pixels": 4195,
+    "spearman": 0.3038495691
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "chl_metric": "seasonal_amplitude",
+    "n_pixels": 4195,
+    "spearman": 0.3129285901
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "OISST 0.25°",
+    "reference": "same lat",
+    "chl_metric": "annual_mean",
+    "n_pixels": 4195,
+    "spearman": 0.2291080877
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "chl_metric": "background_mean",
+    "n_pixels": 3913,
+    "spearman": 0.0454487211
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "chl_metric": "peak_mean",
+    "n_pixels": 3913,
+    "spearman": 0.2783934057
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "chl_metric": "seasonal_amplitude",
+    "n_pixels": 3913,
+    "spearman": 0.2830822568
+   },
+   {
+    "regime": "C2 north permanent",
+    "product": "MODIS 4 km",
+    "reference": "same lat",
+    "chl_metric": "annual_mean",
+    "n_pixels": 3913,
+    "spearman": 0.2263256525
+   }
+  ],
+  "products": [
+   {
+    "period": "2003–2024",
+    "regime": "C0 south spring",
+    "reference": "OC1 fixed",
+    "n_pixels": 3380,
+    "spearman_4km_vs_oisst": -0.5389123173,
+    "median_4km": -7.3442965661,
+    "median_oisst": 7.1014281869,
+    "median_diff_4km_minus_oisst": -13.8029607356
+   },
+   {
+    "period": "2003–2024",
+    "regime": "C0 south spring",
+    "reference": "same lat",
+    "n_pixels": 3380,
+    "spearman_4km_vs_oisst": 0.2481263402,
+    "median_4km": -1.8298710344,
+    "median_oisst": 2.4571923772,
+    "median_diff_4km_minus_oisst": -3.5797714664
+   },
+   {
+    "period": "2003–2024",
+    "regime": "C1 south winter",
+    "reference": "OC1 fixed",
+    "n_pixels": 2928,
+    "spearman_4km_vs_oisst": 0.5889504321,
+    "median_4km": -8.8092141885,
+    "median_oisst": 6.209490443,
+    "median_diff_4km_minus_oisst": -13.0161183803
+   },
+   {
+    "period": "2003–2024",
+    "regime": "C1 south winter",
+    "reference": "same lat",
+    "n_pixels": 2928,
+    "spearman_4km_vs_oisst": 0.3286732341,
+    "median_4km": 1.4521717407,
+    "median_oisst": 1.9215616768,
+    "median_diff_4km_minus_oisst": 0.5172834188
+   },
+   {
+    "period": "2003–2024",
+    "regime": "C2 north permanent",
+    "reference": "OC1 fixed",
+    "n_pixels": 4092,
+    "spearman_4km_vs_oisst": 0.5832339062,
+    "median_4km": 15.2567422224,
+    "median_oisst": 18.5810848007,
+    "median_diff_4km_minus_oisst": -5.2317001476
+   },
+   {
+    "period": "2003–2024",
+    "regime": "C2 north permanent",
+    "reference": "same lat",
+    "n_pixels": 4075,
+    "spearman_4km_vs_oisst": 0.6327327166,
+    "median_4km": 11.9965740484,
+    "median_oisst": 11.3555508994,
+    "median_diff_4km_minus_oisst": -1.7736578884
+   },
+   {
+    "period": "2003–2018",
+    "regime": "C0 south spring",
+    "reference": "OC1 fixed",
+    "n_pixels": 3379,
+    "spearman_4km_vs_oisst": 0.0896980667,
+    "median_4km": 2.7114562634,
+    "median_oisst": 2.6374462705,
+    "median_diff_4km_minus_oisst": -1.3016406389
+   },
+   {
+    "period": "2003–2018",
+    "regime": "C0 south spring",
+    "reference": "same lat",
+    "n_pixels": 3379,
+    "spearman_4km_vs_oisst": 0.0412718121,
+    "median_4km": -1.8277401787,
+    "median_oisst": 1.1634154443,
+    "median_diff_4km_minus_oisst": -3.7901561342
+   },
+   {
+    "period": "2003–2018",
+    "regime": "C1 south winter",
+    "reference": "OC1 fixed",
+    "n_pixels": 2900,
+    "spearman_4km_vs_oisst": 0.6330172725,
+    "median_4km": -1.2377800543,
+    "median_oisst": -0.9351243461,
+    "median_diff_4km_minus_oisst": 2.9422895664
+   },
+   {
+    "period": "2003–2018",
+    "regime": "C1 south winter",
+    "reference": "same lat",
+    "n_pixels": 2900,
+    "spearman_4km_vs_oisst": 0.557441625,
+    "median_4km": -2.7344098988,
+    "median_oisst": -1.2963976862,
+    "median_diff_4km_minus_oisst": -0.4723586317
+   },
+   {
+    "period": "2003–2018",
+    "regime": "C2 north permanent",
+    "reference": "OC1 fixed",
+    "n_pixels": 3979,
+    "spearman_4km_vs_oisst": 0.3111516756,
+    "median_4km": 5.6164533887,
+    "median_oisst": 4.8467920079,
+    "median_diff_4km_minus_oisst": -0.4405710473
+   },
+   {
+    "period": "2003–2018",
+    "regime": "C2 north permanent",
+    "reference": "same lat",
+    "n_pixels": 3963,
+    "spearman_4km_vs_oisst": 0.3306477954,
+    "median_4km": -0.7028448993,
+    "median_oisst": 3.9545058179,
+    "median_diff_4km_minus_oisst": -5.0632893073
+   }
+  ]
  },
  "clusters16": {
   "90": {

@@ -113,6 +113,30 @@ for p in PCTS:
         agreement_oisst=recs((100 * same / tot).rename("pct").reset_index()),
     )
 
+# ---- 21: α_UI (angular upwelling intensification index), P95 regimes as in 17 and 20
+pr = pd.read_csv(R / "21_alpha_ui_profile.csv")
+pr["band"] = pd.cut(pr.up_lat, [10, 17, 21.5, 26, 32, 46],
+                    labels=["10–17°N", "17–21,5°N", "21,5–26°N", "26–32°N", "32–46°N"])
+prof = []
+for per, g in pr.groupby("period", sort=False):
+    bands = g.groupby("band", observed=True)[["alpha_oc1", "alpha_same_lat"]].median()
+    prof.append(dict(period=per, n=len(g), m_oc1=g.m_oc1.iloc[0],
+                     med_oc1=g.alpha_oc1.median(), med_same=g.alpha_same_lat.median(),
+                     pos_oc1=100 * (g.alpha_oc1 > 0).mean(), pos_same=100 * (g.alpha_same_lat > 0).mean(),
+                     sig_oc1=int((g.alpha_oc1.abs() > g.err_oc1).sum()),
+                     sig_same=int((g.alpha_same_lat.abs() > g.err_same_lat).sum()),
+                     err_oc1=g.err_oc1.median(), err_same=g.err_same_lat.median(),
+                     bands=recs(bands.reset_index().astype({"band": str})),
+                     points=recs(g[g.point.notna()][["point", "up_lat", "alpha_oc1", "err_oc1",
+                                                     "alpha_same_lat", "err_same_lat"]])))
+d["alpha_ui"] = dict(
+    profile=prof,
+    regimes=recs(pd.read_csv(R / "21_alpha_ui_regimes_P95.csv")),
+    classes=recs(pd.read_csv(R / "21_alpha_ui_classes_P95.csv")),
+    vs_chl=recs(pd.read_csv(R / "21_alpha_ui_vs_chl_trends_P95.csv")),
+    products=recs(pd.read_csv(R / "21_alpha_ui_products_P95.csv")),
+)
+
 # ---- annex and cores/SST/wind: the JSON of the two older collectors
 d["clusters16"] = {p: json.loads((P / "cluster_decks" / f"data_P{p}.json").read_text()) for p in PCTS}
 d["new"] = json.loads((P / "new_results" / "data.json").read_text())
