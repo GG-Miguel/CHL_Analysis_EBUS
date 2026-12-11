@@ -26,6 +26,7 @@ Optional:
                         scripts/data_prep/download_iem_asos_wind.py)
   RUN_SST4KM=1          20 Chl × SST classes with the 4 km MODIS-Aqua SST (after 17;
                         needs scripts/data_prep/build_canary_modis_sst_erddap.py output)
+                        and 21 alpha_UI upwelling-intensification index (OISST + 4 km)
                         (+ RUN_ESA_CCI=1: 14 MODIS vs ESA-CCI drift diagnostics)
 
 00_data_cleaning.py is a stand-alone utility (writes *_clean.nc, not used by
@@ -83,6 +84,8 @@ if _flag("RUN_GMM"):
     if _flag("RUN_SST4KM"):
         for p in ("95", "90", "97.5"):
             STEPS.append((f"20_chlsst_4km.py [P{p}]", "notebooks/20_chlsst_4km.py", {"CORE_PCT": p}))
+        for p in ("95", "90", "97.5"):
+            STEPS.append((f"21_alpha_ui.py [P{p}]", "notebooks/21_alpha_ui.py", {"CORE_PCT": p}))
     if _flag("RUN_WIND"):
         STEPS.append(("18_wind_upwelling_index.py", "notebooks/18_wind_upwelling_index.py", {}))
     if _flag("RUN_ESA_CCI"):
