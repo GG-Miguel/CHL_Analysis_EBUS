@@ -174,8 +174,10 @@ function chip(slide, x, y, w, h, title, value, note, color = C.accent1) {
   ], { x: x + 0.12, y: y + 0.08, w: w - 0.24, h: h - 0.16 });
 }
 function source(slide, txt) {
-  textBox(slide, [{ text: "Fuente: " + txt, options: { fontSize: 9, color: C.accent5, italic: true } }],
-    { x: 6.4, y: 7.05, w: 5.8, h: 0.3, align: "right", margin: 0 });
+  // Right of the layout footer (ends ~5.0"), left of the slide number (12.3"); long paths drop to 8 pt to stay on one line.
+  const fs = txt.length > 100 ? 8 : 9;
+  textBox(slide, [{ text: "Fuente: " + txt, options: { fontSize: fs, color: C.accent5, italic: true } }],
+    { x: 5.3, y: 7.05, w: 6.9, h: 0.3, align: "right", margin: 0 });
 }
 function content(title, section) {
   const s = pres.addSlide({ masterName: "CONTENIDO", sectionTitle: section });
@@ -920,7 +922,7 @@ fitImage(s, "P95/18_wind_ui_annual.png", { x: 0.4, y: 1.2, w: 6.5, h: 5.75 }, "S
 {
   const dk = N.wind_trends.find((r) => r.station === "GOOY" && r.period === "full record" && r.metric === "ui_mean");
   textBox(s, [
-    { text: "Media anual del índice, m³ s⁻¹ por 100 m. Válida: ≥ 75 % de los años, sin huecos largos ni saltos de calmas.", options: { fontSize: 11, color: C.accent5, breakLine: true, paraSpaceAfter: 6 } },
+    { text: "Media anual del índice, m³ s⁻¹ por 100 m. Válida: ≥ 80 % de los años, sin huecos largos ni saltos de calmas.", options: { fontSize: 11, color: C.accent5, breakLine: true, paraSpaceAfter: 6 } },
     { text: `Solo Dakar es válido: ${sgn(dk.slope_per_decade)} por década en ${dk.first_year}–${dk.last_year} (p ${pf(dk.mk_p)}). No hay tendencia del viento que explique la clorofila.`, options: { fontSize: 13, bold: true, color: C.text2 } },
   ], { x: 7.1, y: 5.4, w: 5.75, h: 1.5 });
 }
@@ -928,13 +930,13 @@ source(s, "results/18_wind_ui_trends.csv");
 s.addNotes("Theil–Sen + Mann–Kendall (Hamed–Rao); BH-FDR sobre las estaciones válidas en cada periodo. Las series no válidas (en gris) se muestran solo como referencia: cubren menos años o tienen saltos en la fracción de calmas (cambios de instrumento o de informe).");
 
 s = content("¿Explica el viento la clorofila de los núcleos?", SEC8);
-fitImage(s, "P95/18_wind_chl_links.png", { x: 0.4, y: 1.2, w: 8.4, h: 3.6 }, "Correlaciones entre la clorofila de cada parche de núcleo y el índice de su aeropuerto");
+fitImage(s, "P95/18_wind_chl_links.png", { x: 0.4, y: 1.2, w: 8.4, h: 3.3 }, "Correlaciones entre la clorofila de cada parche de núcleo y el índice de su aeropuerto");
 {
   const rows = [[TH("Parche – aeropuerto más cercano", { align: "left" }), TH("Meses"), TH("r lag 0"), TH("r Chl +1 mes"), TH("Años"), TH("ρ anual")]];
   const cell = (v, p) => (v === null || v === undefined ? TD("—", { color: C.accent5 }) : TD(`${num(v, 2)} (p ${pf(p)})`, { bold: p < 0.05, color: p < 0.05 ? C.accent1 : C.text1 }));
   N.wind_links.filter((r) => r.closest).forEach((r) => rows.push([TD(`${r.patch} – ${r.name}`, { align: "left", color: RC[r.patch.slice(0, 2)], bold: true }),
     TD(r.n_months), cell(r.r_anom_lag0, r.p_lag0), cell(r.r_anom_chl_lag1, r.p_lag1), TD(r.n_years), cell(r.rho_annual_mean, r.p_annual_mean)]));
-  s.addTable(rows, TABLE({ x: 0.5, y: 4.9, w: 8.3, colW: [2.6, 0.7, 1.45, 1.45, 0.65, 1.45], rowH: 0.3, fontSize: 10 }));
+  s.addTable(rows, TABLE({ x: 0.5, y: 4.6, w: 8.3, colW: [2.6, 0.7, 1.45, 1.45, 0.65, 1.45], rowH: 0.3, fontSize: 10 }));
 }
 {
   const l = N.wind_links.find((r) => r.closest && r.station === "GOOY");
@@ -1080,7 +1082,7 @@ s.addNotes("Definiciones de src/statistics/background.py (annual_baseline_metric
   const sigRows = [];
   CD.variants.forEach((v) => {
     s = content(`${P(p)} · ${vTitle(v)}`, sec);
-    const fb = fitImage(s, path.join(ROOT, v.figure), { x: 0.4, y: 1.25, w: 6.1, h: 5.6, align: "left" },
+    const fb = fitImage(s, path.join(ROOT, v.figure), { x: 0.4, y: 1.25, w: 5.3, h: 5.6, align: "left" },
       `${vTitle(v)}: mapa de clusters y series regionales de clorofila con tendencias, ${P(p)}`);
     const tx = Math.max(0.4 + fb.w + 0.3, 6.0), tw = 12.85 - tx;
     const rows = [[TH("Cluster"), TH("Píxeles"), TH("Lat °N\nmedia (P10–P90)"), TH("Mes\npico"), TH("Años"), ...AM.map(([, t]) => TH(t))]];
@@ -1113,7 +1115,8 @@ s.addNotes("Definiciones de src/statistics/background.py (annual_baseline_metric
       TD(pf(x.t.p)), TD(x.t.q === null ? "fuera de familia" : pf(x.t.q))]));
     s.addTable(t, TABLE({ x: 0.5, y: 1.3, w: 12.3, colW: [4.6, 1.0, 1.0, 1.6, 1.3, 1.1, 1.7], rowH: 0.42, fontSize: 13 }));
     textBox(s, [{ text: "La media anual y el ruido no están en la familia FDR. Las regionalizaciones comparten píxeles: estas filas no son independientes.", options: { fontSize: 11, color: C.accent5 } }],
-      { x: 0.5, y: 6.45, w: 12.3, h: 0.4 });
+      { x: 0.5, y: Math.min(1.3 + 0.42 * (ch.length + 1) + 0.15, 6.45), w: 12.3, h: 0.4 });
+    source(s, `results/16_trends_*_P${p}.csv`);
   }
 });
 
