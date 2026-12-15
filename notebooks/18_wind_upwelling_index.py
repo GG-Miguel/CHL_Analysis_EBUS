@@ -16,15 +16,25 @@ Method (parameters fixed before running)
                     over the record).
   Stress            tau = rho_a Cd |U| U per report, rho_a = 1.22 kg m-3,
                     Cd = 1.3e-3, U from the METAR 10 m wind (direction = from).
-  Daily value       mean of the 3-hour UTC slots (00–02, 03–05, …, 21–23) of
-                    the report means; each station uses the slots present on
-                    >= 50 % of its days with data (its "slot set"); a day is
-                    valid only if every slot of the set is present (keeps the
-                    day / night balance of each station). A station without
-                    the night slots is flagged daytime-only.
-  Coast             main axis (PCA) of the Natural Earth 10 m coastline
-                    vertices within 150 km of the station; a = alongshore unit
-                    vector pointing equatorward.
+  Daily value       raw airport data: plain mean of the stress of all the
+                    reports of the UTC day, projected on the alongshore axis;
+                    no weighting or filling of hours. The number of reports a
+                    day changes over the records (e.g. Dakar 5 → 23 → 46 → 20,
+                    St. Louis 6 → 20): see the observing-practice diagnostics.
+                    The 3-hour UTC slots present on >= 25 % of the days are
+                    listed per station; without the 00–05 UTC slots the
+                    station is flagged daytime-only.
+  Coast             main axis (PCA) of the mainland coastline (exterior of the
+                    largest Natural Earth 10 m land polygon in the box, so no
+                    islands), simplified (Douglas–Peucker, 0.2°: estuaries
+                    and the Bijagós / Saloum indentations go) and resampled
+                    every 2 km (no weight from vertex density), points within
+                    150 km of the station; a = alongshore unit vector pointing
+                    equatorward. Sensitivity: UI with the axis rotated ±15°.
+                    Dakar (GOOY) sits on the tip of Cap-Vert, between the
+                    Grande Côte (NE–SW) and the Petite Côte (NNW–SSE); its
+                    axis uses only the coast north of the station (Grande
+                    Côte), the upwelling coast north of the peninsula.
   Upwelling index   UI = (tau · a) / (rho_w f) × 100, rho_w = 1025 kg m-3,
                     f = 2 Ω sin(lat): offshore Ekman transport in m3 s-1 per
                     100 m of coast; positive = upwelling-favourable.
@@ -59,6 +69,9 @@ Method (parameters fixed before running)
                     is possible). BH-FDR over the valid trends (stations × 2
                     metrics) within each period; invalid trends are reported
                     with their reason and left out of the FDR family.
+  Extra stations    stations_extra.csv (no core patch near: Laâyoune GMML and
+                    Tan-Tan GMAT either side of Cape Juby, Fuerteventura GCFV
+                    as offshore reference): same index, trends, no Chl link.
   Chl link          every patch–station pair of stations_cores_P95.csv (core
                     patches rebuilt exactly as in the download script):
                     monthly mean Chl of the patch (log10), 2003–2024;
@@ -68,15 +81,27 @@ Method (parameters fixed before running)
                     from consecutive months only, product clipped at 0
                     (n_eff <= n); Spearman of annual mean UI vs
                     annual mean Chl and of annual top3 UI vs annual peak Chl.
+                    BH-FDR over the patch–station pairs: one family for the
+                    two monthly lags, one for the two annual metrics.
+  Observing practice yearly reports per day, % calm, % variable direction,
+                    mean speed and % of non-zero speeds that are multiples of
+                    5 kt, per station: changes in these flag changes of
+                    instrument, reporting or site (e.g. Dakar Yoff after the
+                    civil traffic moved to Diass at the end of 2017). The
+                    level of the index differs a lot between nearby airports
+                    (exposure, distance to the sea), so only anomalies and
+                    relative (%) trends are compared between stations.
 
 Env WIND_DIR (default /data/mgg/InSitu/IEM_ASOS), CORE_PCT (95).
 
 Outputs
-  results/18_wind_stations.csv        station, coast angle, slot set, coverage
+  results/18_wind_stations.csv        station, coast angle (and ±15° sensitivity), slot set, coverage
+  results/18_wind_obs_practice.csv    yearly observing-practice diagnostics per station
   results/18_wind_ui_{daily,monthly,annual}.csv
   results/18_wind_ui_trends.csv
   results/18_wind_chl_links.csv
-  figures/P{pct}/18_wind_ui_climatology.png, 18_wind_ui_annual.png, 18_wind_chl_links.png
+  figures/P{pct}/18_wind_ui_climatology.png, 18_wind_ui_annual.png, 18_wind_chl_links.png,
+  18_wind_obs_practice.png
 """
 
 import os
@@ -95,6 +120,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import cartopy.crs as ccrs
 import cartopy.io.shapereader as shpreader
+import shapely.geometry as sgeom
 from scipy import stats
 from scipy.sparse.csgraph import connected_components
 
@@ -115,6 +141,9 @@ RHO_A, CD, RHO_W, OMEGA = 1.22, 1.3e-3, 1025.0, 7.2921e-5
 KT = 0.514444
 MAX_KT = 50
 COAST_RADIUS_KM = 150
+COAST_SIMPLIFY_DEG, COAST_STEP_KM, AXIS_SENS_DEG = 0.2, 2.0, 15.0
+COAST_NORTH_ONLY = {"GOOY"}                          # Dakar: Grande Côte axis
+MIN_SLOT_FRAC = 0.25                                 # slots listed per station (diagnostic only)
 MONTH_MAX_MISSING, MONTH_MAX_RUN = 10, 4             # WMO 11/5 rule
 MIN_MONTHS = 10
 TREND_MIN_FRAC, TREND_MAX_GAP, TREND_END_TOL, MIN_YEARS_FULL = 0.8, 3, 2, 20
@@ -126,7 +155,12 @@ t0 = time.time()
 
 links = pd.read_csv(WIND_DIR / f"stations_cores_P{PCT}.csv")
 stations = links.drop_duplicates("station").set_index("station")[["name", "country", "lat", "lon", "coord_fixed"]]
+_x = WIND_DIR / "stations_extra.csv"                      # stations with no core patch (no Chl link)
+if _x.exists():
+    _e = pd.read_csv(_x).set_index("station")[stations.columns]
+    stations = pd.concat([stations, _e[~_e.index.isin(stations.index)]])
 ORDER = (stations.sort_values("lat").index.tolist())
+NR = int(np.ceil(len(ORDER) / 2))                         # rows of the per-station panels
 
 
 def km_xy(lat, lon, lat0, lon0):
@@ -134,18 +168,23 @@ def km_xy(lat, lon, lat0, lon0):
 
 
 # ---------------- coastline orientation ----------------
-pts = []
-for geom in shpreader.Reader(shpreader.natural_earth("10m", "physical", "coastline")).geometries():
-    for line in getattr(geom, "geoms", [geom]):
-        xy = np.asarray(line.coords)
-        keep = (xy[:, 0] > -26) & (xy[:, 0] < -4) & (xy[:, 1] > 5) & (xy[:, 1] < 30)
-        if keep.any():
-            pts.append(xy[keep])
-pts = np.vstack(pts)
+box = sgeom.box(-26, 5, -4, 30)
+land = [g for g in shpreader.Reader(shpreader.natural_earth("10m", "physical", "land")).geometries()
+        if g.intersects(box)]
+polys = [q for g in land for q in getattr(g, "geoms", [g]) if q.intersects(box)]
+main = max(polys, key=lambda q: q.intersection(box).area)              # the continent, no islands
+line = main.exterior.simplify(COAST_SIMPLIFY_DEG).intersection(box.buffer(2))
+segs = getattr(line, "geoms", [line])
+step = COAST_STEP_KM / 111.0
+pts = np.vstack([np.array([sg.interpolate(d).coords[0] for d in np.arange(0, sg.length, step)])
+                 for sg in segs if sg.length > step])
+pts = pts[(pts[:, 0] > -26) & (pts[:, 0] < -4) & (pts[:, 1] > 5) & (pts[:, 1] < 30)]
 coast = {}
 for sid, s in stations.iterrows():
     x, y = km_xy(pts[:, 1], pts[:, 0], s.lat, s.lon)
     near = np.hypot(x, y) <= COAST_RADIUS_KM
+    if sid in COAST_NORTH_ONLY:
+        near &= pts[:, 1] > s.lat
     X = np.column_stack([x[near], y[near]])
     X = X - X.mean(0)
     _, _, vt = np.linalg.svd(X, full_matrices=False)
@@ -155,7 +194,20 @@ for sid, s in stations.iterrows():
 print(f"Coast axes done ({time.time() - t0:.0f}s)")
 
 # ---------------- wind → daily UI ----------------
-daily, st_rows, nodir = {}, [], {}
+def obs_practice(sid, w, vrb):
+    """Yearly observing-practice diagnostics of one station (after QC)."""
+    g = w.groupby(w["valid"].dt.year)
+    nz = w["sknt"] > 0
+    return pd.DataFrame({
+        "station": sid, "days": g["day"].nunique(), "reports_per_day": g.size() / g["day"].nunique(),
+        "calm_pct": 100 * (w["sknt"] == 0).groupby(w["valid"].dt.year).mean(),
+        "vrb_pct": 100 * vrb.groupby(w["valid"].dt.year).mean(),
+        "mean_kt": g["sknt"].mean(),
+        "mult5_pct": 100 * ((w["sknt"] % 5 == 0) & nz).groupby(w["valid"].dt.year).sum() / nz.groupby(w["valid"].dt.year).sum(),
+    }).rename_axis("year").reset_index()
+
+
+daily, st_rows, nodir, obs_rows = {}, [], {}, []
 for sid in ORDER:
     s = stations.loc[sid]
     w = pd.read_csv(WIND_DIR / f"asos_wind_{sid}.csv", usecols=["valid", "drct", "sknt"])
@@ -174,24 +226,32 @@ for sid in ORDER:
     w.loc[vrb, ["tx", "ty"]] = 0.0                                      # VRB: no mean direction → zero stress
     w["day"], w["slot"] = w["valid"].dt.floor("D"), w["valid"].dt.hour // 3
     nodir[sid] = 100 * ((w["sknt"] == 0) | vrb).groupby(w["valid"].dt.year).mean()
-    sl = w.groupby(["day", "slot"])[["tx", "ty"]].mean()
-    present = sl.reset_index().groupby("slot")["day"].nunique() / w["day"].nunique()
-    slots = sorted(present[present >= 0.5].index.tolist())
-    sl = sl.reset_index()
-    sl = sl[sl["slot"].isin(slots)]
-    d = sl.groupby("day").agg(tx=("tx", "mean"), ty=("ty", "mean"), n_slots=("slot", "nunique"))
-    d = d[d["n_slots"] == len(slots)]
+    obs_rows.append(obs_practice(sid, w, vrb))
+    present = w.groupby("slot")["day"].nunique() / w["day"].nunique()
+    slots = sorted(present[present >= MIN_SLOT_FRAC].index.tolist())
+    d = w.groupby("day").agg(tx=("tx", "mean"), ty=("ty", "mean"), n_reports=("tx", "size"))   # raw daily mean
     f = 2 * OMEGA * np.sin(np.radians(s.lat))
     c = coast[sid]
     d["tau_along"] = d["tx"] * c["ax"] + d["ty"] * c["ay"]
     d["ui"] = d["tau_along"] / (RHO_W * f) * 100
+    sens = {}
+    for dth in (-AXIS_SENS_DEG, AXIS_SENS_DEG):                       # axis rotated by dth (clockwise)
+        r_ = np.radians(dth)
+        ax_, ay_ = c["ax"] * np.cos(r_) + c["ay"] * np.sin(r_), -c["ax"] * np.sin(r_) + c["ay"] * np.cos(r_)
+        u_ = (d["tx"] * ax_ + d["ty"] * ay_) / (RHO_W * f) * 100
+        k_ = d.index.year.isin(range(YEARS[0], YEARS[1] + 1))
+        sens[f"ui_change_pct_axis_{dth:+.0f}"] = (100 * (u_[k_].mean() / d["ui"][k_].mean() - 1)
+                                                   if k_.any() else np.nan)
     daily[sid] = d
     st_rows.append(dict(station=sid, name=s["name"], country=s.country, lat=s.lat, lon=s.lon,
                         coord_fixed=bool(s.coord_fixed), **c, slots_utc=",".join(f"{3 * k:02d}" for k in slots),
                         daytime_only=not ({0, 1} <= set(slots)), reports=n_raw, spikes_removed=n_spike,
                         variable_dir_zero_stress=int(vrb.sum()), valid_days=len(d),
+                        **sens,
                         first_day=d.index.min().date(), last_day=d.index.max().date()))
 st_tab = pd.DataFrame(st_rows)
+obs = pd.concat(obs_rows, ignore_index=True)
+obs.to_csv("results/18_wind_obs_practice.csv", index=False)
 print(f"Daily UI done ({time.time() - t0:.0f}s)")
 
 # ---------------- monthly and annual ----------------
@@ -236,8 +296,9 @@ ann.to_csv("results/18_wind_ui_annual.csv", index=False)
 with pd.option_context("display.width", 250):
     print("\n=== Stations ===")
     print(st_tab[["station", "name", "lat", "coast_angle_deg", "n_coast_vertices", "slots_utc", "daytime_only",
-                  "spikes_removed", "variable_dir_zero_stress", "valid_days", "valid_years", "first_year",
-                  "last_year", "valid_years_2003_2024"]].round(1).to_string(index=False))
+                  "spikes_removed", "variable_dir_zero_stress", "valid_days", "valid_years",
+                  "first_year", "last_year", "valid_years_2003_2024", "ui_change_pct_axis_-15",
+                  "ui_change_pct_axis_+15"]].round(1).to_string(index=False))
 
 # ---------------- trends (with validity checks) ----------------
 last_day = max(d.index.max() for d in daily.values())
@@ -388,6 +449,14 @@ for _, L in links.iterrows():
                         n_years=len(aa), rho_annual_mean=rs_mean[0], p_annual_mean=rs_mean[1],
                         rho_top3_vs_peak=rs_peak[0], p_top3_vs_peak=rs_peak[1]))
 lk = pd.DataFrame(lk_rows)
+for fam, cols in (("lag", ("p_lag0", "p_lag1")), ("annual", ("p_annual_mean", "p_top3_vs_peak"))):
+    pv = lk[list(cols)].values.ravel()
+    ok = np.isfinite(pv)
+    q = np.full(pv.shape, np.nan)
+    q[ok] = fdr_bh(pv[ok])
+    q = q.reshape(len(lk), 2)
+    for j, c_ in enumerate(cols):
+        lk[c_.replace("p_", "q_")] = q[:, j]
 lk.to_csv("results/18_wind_chl_links.csv", index=False)
 with pd.option_context("display.width", 250):
     print("\n=== Chl of the core patch vs upwelling index (2003–2024) ===")
@@ -396,10 +465,11 @@ with pd.option_context("display.width", 250):
 # ---------------- figure 1: map + monthly climatology (UI bars, Chl of the closest patch) ----------------
 Path(f"figures/P{PCT}").mkdir(parents=True, exist_ok=True)
 home = lk.sort_values("dist_km").drop_duplicates("station").set_index("station")["patch"]
-fig = plt.figure(figsize=(DOUBLE_COL_WIDTH, 5.0))
-gs = fig.add_gridspec(5, 3, width_ratios=[1.15, 1, 1], hspace=0.65, wspace=0.45)
+fig = plt.figure(figsize=(DOUBLE_COL_WIDTH, 1.0 * NR))
+gs = fig.add_gridspec(NR, 3, width_ratios=[1.15, 1, 1], hspace=0.65, wspace=0.45)
 axm = fig.add_subplot(gs[:, 0], projection=ccrs.PlateCarree())
-_add_map_basics(axm, extent=[-19.5, -14.5, 10, 25])
+_add_map_basics(axm, extent=[-19.5, -14.5 if stations["lat"].max() < 25 else -10.5, 10,
+                             max(25, np.ceil(stations["lat"].max() + 1.0))])
 for name, (la, lo, r) in patch_ll.items():
     axm.scatter(lo, la, s=0.6, color=REGIME_COLORS[r], lw=0, transform=ccrs.PlateCarree(), rasterized=True)
 for sid, s in stations.iterrows():
@@ -414,7 +484,7 @@ axm.legend(frameon=False, fontsize=4.5, loc="lower left")
 axm.set_title("Airports, core patches, equatorward\nalongshore axis (arrows)", fontsize=6)
 mo = np.arange(1, 13)
 for k, sid in enumerate(ORDER[::-1]):
-    ax = fig.add_subplot(gs[k % 5, 1 + k // 5])
+    ax = fig.add_subplot(gs[k % NR, 1 + k // NR])
     mu = monthly[sid]["ui"]
     mu = mu[(mu.index.year >= YEARS[0]) & (mu.index.year <= YEARS[1])]
     cl = mu.groupby(mu.index.month)
@@ -433,7 +503,7 @@ for k, sid in enumerate(ORDER[::-1]):
         ax2 = ax.twinx()
         ax2.plot(mo, cm.groupby(cm.index.month).mean().reindex(mo), color=REGIME_COLORS[patch_ll[p][2]], lw=0.9)
         ax2.tick_params(labelsize=4.5, colors=REGIME_COLORS[patch_ll[p][2]])
-    if k % 5 == 2 and k // 5 == 0:
+    if k == NR // 2:
         ax.set_ylabel("UI (m³ s⁻¹ per 100 m)", fontsize=5)
 fig.suptitle(f"Upwelling index from airport wind (IEM METAR, {YEARS[0]}–{YEARS[1]}; bars mean ± sd of monthly UI) "
              f"and Chl-a of the nearest core patch (line, mg m⁻³)", fontsize=6.5, y=0.995)
@@ -441,8 +511,8 @@ save_nature(fig, f"figures/P{PCT}/18_wind_ui_climatology.png")
 plt.close(fig)
 
 # ---------------- figure 2: annual series and trends ----------------
-X0 = 1978                                            # GOOY 1944–45 are isolated years, outside any trend period
-fig, axes = plt.subplots(5, 2, figsize=(DOUBLE_COL_WIDTH, 6.6), sharex=True)
+X0 = 1970                                            # GOOY 1944–45 are isolated years, outside any trend period
+fig, axes = plt.subplots(NR, 2, figsize=(DOUBLE_COL_WIDTH, 1.32 * NR), sharex=True)
 for ax, sid in zip(axes.T.ravel(), ORDER[::-1]):
     a = ann[ann["station"] == sid].set_index("year")
     a = a.reindex(range(int(a.index.min()), int(a.index.max()) + 1)) if len(a) else a   # NaN breaks the line at gaps
@@ -471,8 +541,11 @@ for ax, sid in zip(axes.T.ravel(), ORDER[::-1]):
     ax.margins(y=0.35)
     if a.empty or a["ui_mean"].notna().sum() == 0:
         ax.text(0.5, 0.4, "no valid year", transform=ax.transAxes, ha="center", fontsize=5, color="0.4")
+for ax in axes.T.ravel()[len(ORDER):]:                     # odd number of stations: blank last panel
+    ax.axis("off")
+    axes[-2, 1].tick_params(labelbottom=True)
 axes[0, 1].legend(frameon=False, fontsize=4.5, loc="lower right")
-axes[2, 0].set_ylabel("UI (m³ s⁻¹ per 100 m)", fontsize=5.5)
+axes[NR // 2, 0].set_ylabel("UI (m³ s⁻¹ per 100 m)", fontsize=5.5)
 fig.suptitle("Annual upwelling index at the airports (years with ≥ 10 valid months, WMO 11/5 months; grey = 2003–2024; "
              f"from {X0}). Trend of the annual mean only where valid\n(≥ 80 % of years, gaps ≤ 3 yr, ends covered, "
              "no calm+VRB step): blue 2003–2024, red full record; · p<0.1 * p<0.05 ** FDR q<0.05",
@@ -494,10 +567,10 @@ for ax, cols, title in ((axes[0], (("r_anom_lag0", "p_lag0", "lag 0"), ("r_anom_
         colr = [REGIME_COLORS[int(p_[1])] for p_ in lk["patch"]]
         ax.barh(yy + (0.2 if j == 0 else -0.2), lk[c], height=0.38, color=colr, alpha=1 if j == 0 else 0.45,
                 label=ln)
-        for y_, v, p_ in zip(yy, lk[c], lk[pc]):
+        for y_, v, p_, q_ in zip(yy, lk[c], lk[pc], lk[pc.replace("p_", "q_")]):
             if p_ < 0.05:
-                ax.text(v + (0.02 if v >= 0 else -0.02), y_ + (0.2 if j == 0 else -0.2), "*", fontsize=6,
-                        ha="left" if v >= 0 else "right", va="center")
+                ax.text(v + (0.02 if v >= 0 else -0.02), y_ + (0.2 if j == 0 else -0.2),
+                        "†" if q_ < 0.05 else "*", fontsize=6, ha="left" if v >= 0 else "right", va="center")
     ax.axvline(0, color="k", lw=0.4)
     ax.set_title(title, fontsize=6)
     ax.tick_params(labelsize=4.8)
@@ -505,8 +578,30 @@ for ax, cols, title in ((axes[0], (("r_anom_lag0", "p_lag0", "lag 0"), ("r_anom_
 axes[0].set_yticks(yy)
 axes[0].set_yticklabels(lab, fontsize=4.6)
 fig.suptitle(f"Chl-a of the core patches vs airport upwelling index, {YEARS[0]}–{YEARS[1]} "
-             "(* p < 0.05; monthly p with effective n)", fontsize=6.5)
+             "(* p < 0.05, † FDR q < 0.05 over the pairs; monthly p with effective n)", fontsize=6.5)
 plt.tight_layout()
 save_nature(fig, f"figures/P{PCT}/18_wind_chl_links.png")
+plt.close(fig)
+# ---------------- figure 4: observing practice per station and year ----------------
+fig, axes = plt.subplots(2, 2, figsize=(DOUBLE_COL_WIDTH, 4.2), sharex=True)
+cols = plt.get_cmap("tab20")
+for k, sid in enumerate(ORDER[::-1]):
+    o = obs[(obs["station"] == sid) & (obs["days"] >= 180)].set_index("year")
+    o = o.reindex(range(int(o.index.min()), int(o.index.max()) + 1)) if len(o) else o
+    for ax, col, ylab in ((axes[0, 0], "reports_per_day", "reports per day"),
+                          (axes[0, 1], "nodir", "calm + variable direction (% of reports)"),
+                          (axes[1, 0], "mean_kt", "mean speed (kt)"),
+                          (axes[1, 1], "mult5_pct", "non-zero speeds multiple of 5 kt (%)")):
+        y_ = o["calm_pct"] + o["vrb_pct"] if col == "nodir" else o[col]
+        ax.plot(o.index + 0.5, y_, "-o", color=cols(k), lw=0.7, ms=1.2, label=f"{sid} {stations.loc[sid, 'name']}")
+        ax.set_ylabel(ylab, fontsize=5.5)
+        ax.tick_params(labelsize=5)
+        ax.axvspan(YEARS[0], YEARS[1] + 1, color="0.94", lw=0, zorder=0)
+axes[0, 0].set_xlim(X0, 2027)
+axes[0, 0].legend(frameon=False, fontsize=4.3, ncol=2, loc="upper left")
+fig.suptitle("Observing practice of the airport METAR records (years with ≥ 180 days; grey = 2003–2024): "
+             "steps flag instrument, reporting or site changes", fontsize=6.5)
+plt.tight_layout()
+save_nature(fig, f"figures/P{PCT}/18_wind_obs_practice.png")
 plt.close(fig)
 print(f"\nSaved figures/P{PCT}/18_wind_*.png; step 18 complete in {time.time() - t0:.0f}s")
