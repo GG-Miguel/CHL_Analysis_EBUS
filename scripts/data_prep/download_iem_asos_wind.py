@@ -29,10 +29,14 @@ reports are drct = 0, sknt = 0; variable direction (VRB) comes as missing drct.
 
 Usage
   python scripts/data_prep/download_iem_asos_wind.py [--pct 95] [--radius-km 30] [--min-patch 100]
-      [--dest /data/mgg/InSitu/IEM_ASOS] [--start-year Y] [--end YYYY-MM-DD] [--list-only]
+      [--dest /data/mgg/InSitu/IEM_ASOS] [--start-year Y] [--end YYYY-MM-DD] [--extra GMML,GMAT,GCFV] [--list-only]
 
 Outputs (in --dest)
   stations_cores_P{pct}.csv           core patch → station links: distance, closest flag
+  stations_extra.csv                  --extra stations (no core patch): Laâyoune GMML and Tan-Tan GMAT,
+                                      either side of Cape Juby, and Fuerteventura GCFV (offshore
+                                      reference: open sea upwind for N–ENE winds, unlike Lanzarote GCRR,
+                                      with 150–330 m relief 3–20 km to the N–NNE)
   asos_wind_<ICAO>.csv                station, valid (UTC), lon, lat, drct (deg), sknt (kt), wspd_ms
   yearly/<ICAO>/<ICAO>_<year>.csv     raw IEM responses (cache)
   download_log_P{pct}.csv             rows, first / last report, years with data and with >= 50 % of hours, calm and variable-direction %
@@ -93,6 +97,8 @@ def main():
                     help="first year (default: the station's archive_begin in IEM)")
     ap.add_argument("--end", default=None, help="exclusive end date YYYY-MM-DD (default: tomorrow, UTC)")
     ap.add_argument("--pause", type=float, default=3.0)
+    ap.add_argument("--extra", default="GMML,GMAT,GCFV",
+                    help="stations downloaded too, with no core patch (comma list; '' = none)")
     ap.add_argument("--list-only", action="store_true")
     args = ap.parse_args()
     dest = Path(args.dest)
@@ -140,14 +146,17 @@ def main():
     links.to_csv(dest / f"stations_cores_P{args.pct}.csv", index=False)
     with pd.option_context("display.width", 250):
         print(links.round(1).to_string(index=False))
-    kept_ids = links["station"].unique()
+    extra = [x for x in args.extra.split(",") if x and x not in set(links["station"])]
+    st[st["station"].isin(extra)][["station", "name", "country", "lat", "lon", "archive_begin", "archive_end",
+                                   "coord_fixed"]].to_csv(dest / "stations_extra.csv", index=False)
+    kept_ids = list(links["station"].unique()) + extra
     print(f"{len(kept_ids)} stations to download: {', '.join(kept_ids)}")
     if args.list_only:
         return
 
     # 3. METAR wind: whole archive of each station, one cached file per year
     end = pd.Timestamp(args.end) if args.end else pd.Timestamp.utcnow().tz_localize(None).normalize() + pd.Timedelta(days=1)
-    begin = links.drop_duplicates("station").set_index("station")["archive_begin"]
+    begin = st.set_index("station")["archive_begin"]
     log = []
     for sid in kept_ids:
         y0 = args.start_year if args.start_year else (

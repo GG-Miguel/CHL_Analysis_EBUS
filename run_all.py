@@ -23,7 +23,9 @@ Optional:
                         detections (GMM core, A, B, P97.5 threshold)
   RUN_WIND=1            18 airport upwelling wind index vs the core patches (after
                         17; needs the IEM METAR files of
-                        scripts/data_prep/download_iem_asos_wind.py)
+                        scripts/data_prep/download_iem_asos_wind.py) and 22 airport
+                        index vs ERA5 / CCMP v3.1 (needs download_era5_wind.py and
+                        download_ccmp_wind.py output)
   RUN_SST4KM=1          20 Chl × SST classes with the 4 km MODIS-Aqua SST (after 17;
                         needs scripts/data_prep/build_canary_modis_sst_erddap.py output)
                         and 21 alpha_UI upwelling-intensification index (OISST + 4 km)
@@ -88,6 +90,7 @@ if _flag("RUN_GMM"):
             STEPS.append((f"21_alpha_ui.py [P{p}]", "notebooks/21_alpha_ui.py", {"CORE_PCT": p}))
     if _flag("RUN_WIND"):
         STEPS.append(("18_wind_upwelling_index.py", "notebooks/18_wind_upwelling_index.py", {}))
+        STEPS.append(("22_wind_products_vs_airports.py", "notebooks/22_wind_products_vs_airports.py", {}))
     if _flag("RUN_ESA_CCI"):
         STEPS.append(("14_modis_drift_check.py", "notebooks/14_modis_drift_check.py", {}))
 if _flag("RUN_PIXEL_TRENDS", "1"):
