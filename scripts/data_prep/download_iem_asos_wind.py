@@ -29,14 +29,16 @@ reports are drct = 0, sknt = 0; variable direction (VRB) comes as missing drct.
 
 Usage
   python scripts/data_prep/download_iem_asos_wind.py [--pct 95] [--radius-km 30] [--min-patch 100]
-      [--dest /data/mgg/InSitu/IEM_ASOS] [--start-year Y] [--end YYYY-MM-DD] [--extra GMML,GMAT,GCFV] [--list-only]
+      [--dest /data/mgg/InSitu/IEM_ASOS] [--start-year Y] [--end YYYY-MM-DD] [--extra GMML,GMAT,GCFV,GMMI] [--list-only]
 
 Outputs (in --dest)
   stations_cores_P{pct}.csv           core patch → station links: distance, closest flag
   stations_extra.csv                  --extra stations (no core patch): Laâyoune GMML and Tan-Tan GMAT,
                                       either side of Cape Juby, and Fuerteventura GCFV (offshore
                                       reference: open sea upwind for N–ENE winds, unlike Lanzarote GCRR,
-                                      with 150–330 m relief 3–20 km to the N–NNE)
+                                      with 150–330 m relief 3–20 km to the N–NNE), and Essaouira GMMI
+                                      (31.5 N, north of the cores; long, nearly continuous record
+                                      that covers the 1982–1999 gap of the southern airports)
   asos_wind_<ICAO>.csv                station, valid (UTC), lon, lat, drct (deg), sknt (kt), wspd_ms
   yearly/<ICAO>/<ICAO>_<year>.csv     raw IEM responses (cache)
   download_log_P{pct}.csv             rows, first / last report, years with data and with >= 50 % of hours, calm and variable-direction %
@@ -60,9 +62,16 @@ NETWORKS = ["PT__ASOS", "ES__ASOS", "MA__ASOS", "EH__ASOS", "MR__ASOS", "SN__ASO
             "GM__ASOS", "GW__ASOS", "GN__ASOS", "CV__ASOS"]
 IEM = "https://mesonet.agron.iastate.edu"
 UA = {"User-Agent": "chl-ebus-research-script/1.0 (python urllib)"}
-# IEM metadata errors, corrected from OurAirports (https://ourairports.com, airports.csv, 2026-12-04):
-# GQNO Nouakchott–Oumtounsy (opened June 2016, replaces GQNN) is listed by IEM at 22.26 N, 10.37 W (desert).
-COORD_FIX = {"GQNO": (18.31, -15.969722)}
+# Station positions: the IEM coordinates are rounded to 1' and some are wrong, so every station used here
+# takes the aerodrome reference point of OurAirports (https://ourairports.com, airports.csv, 2026-12-15;
+# GQNN, closed in 2016, is OurAirports MR-0013). Largest IEM errors: GQNO Nouakchott–Oumtounsy listed at
+# 22.26 N, 10.37 W (desert, ~600 km); GBYD Banjul at 13.20 N (15.5 km S of the airport); GMMI Essaouira
+# at the town on the shore (16 km NW of the airport, which is inland at 117 m); GMML 2.8 km; GOGS 1.7 km.
+COORD_FIX = {"GGOV": (11.8943, -15.6536), "GOGS": (12.3953, -16.7480), "GBYD": (13.3380, -16.6522),
+             "GOBD": (14.6709, -17.0728), "GOOY": (14.7423, -17.4792), "GOSS": (16.0498, -16.4610),
+             "GQNN": (18.09754, -15.948222), "GQNO": (18.31, -15.969722), "GQPP": (20.9324, -17.0302),
+             "GMMH": (23.7183, -15.9320), "GMML": (27.142467, -13.224947), "GCFV": (28.4527, -13.8638),
+             "GMAT": (28.4476, -11.1617), "GMMI": (31.397499, -9.68167)}
 REGIME_NAMES = {0: "C0 south spring", 1: "C1 south winter", 2: "C2 north permanent"}
 FINAL_LAG_DAYS = 7          # a year file is final only if written this long after the year ended
 
@@ -97,7 +106,7 @@ def main():
                     help="first year (default: the station's archive_begin in IEM)")
     ap.add_argument("--end", default=None, help="exclusive end date YYYY-MM-DD (default: tomorrow, UTC)")
     ap.add_argument("--pause", type=float, default=3.0)
-    ap.add_argument("--extra", default="GMML,GMAT,GCFV",
+    ap.add_argument("--extra", default="GMML,GMAT,GCFV,GMMI",
                     help="stations downloaded too, with no core patch (comma list; '' = none)")
     ap.add_argument("--list-only", action="store_true")
     args = ap.parse_args()

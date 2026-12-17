@@ -12,10 +12,14 @@ Method (parameters fixed before running)
                     the ocean cell (ERA5 land–sea mask < 0.5, nearest ERA5
                     cell for CCMP) closest to the station; "offshore" = the
                     ocean cell closest to the point OFFSHORE_KM km from the
-                    station along the offshore normal of its alongshore axis.
+                    coast cell along the offshore normal of the station's
+                    alongshore axis (from the coast cell, not the station, so
+                    inland airports such as Essaouira still get a distinct
+                    offshore cell).
   Product index     tau = rho_a Cd |U| U with the constants of notebook 18,
                     projected on the station's alongshore axis, UI = tau_a /
-                    (rho_w f) × 100 with f at the station latitude. Daily value
+                    (rho_w f) in m2 s-1 (SI, as notebook 18) with f at the
+                    station latitude; u, v in m s-1. Daily value
                     = mean of the 6-hourly times whose 3-hour slot is in the
                     station's slot set (daytime-only stations: no 00 UTC).
   Agreement         2003–2024, days with an airport value: Pearson r of daily
@@ -123,9 +127,10 @@ pt_rows = []
 for sid in ORDER:
     s = st.loc[sid]
     o = np.array([s.ay, -s.ax])                                   # offshore normal (right of equatorward, NH)
-    targets = {"coast": (s.lat, s.lon),
-               "offshore": (s.lat + OFFSHORE_KM * o[1] / 110.57,
-                            s.lon + OFFSHORE_KM * o[0] / (111.32 * np.cos(np.radians(s.lat))))}
+    c_la, c_lo = nearest_ocean(s.lat, s.lon)                       # coast cell
+    targets = {"coast": (c_la, c_lo),
+               "offshore": (c_la + OFFSHORE_KM * o[1] / 110.57,
+                            c_lo + OFFSHORE_KM * o[0] / (111.32 * np.cos(np.radians(c_la))))}
     for point, (tla, tlo) in targets.items():
         la, lo = nearest_ocean(tla, tlo)                           # ERA5 ocean cell
         # CCMP: the CCMP cell closest to the ERA5 cell centre whose nearest ERA5 cell is ocean
@@ -182,7 +187,7 @@ for prod, r in raw.items():
         s = st.loc[sid]
         g = g[g["time"].dt.hour.isin(slot_hours(s.slots_utc))]
         f = 2 * OMEGA * np.sin(np.radians(s.lat))
-        g = g.assign(ui=(g["tx"] * s.ax + g["ty"] * s.ay) / (RHO_W * f) * 100, day=g["time"].dt.floor("D"))
+        g = g.assign(ui=(g["tx"] * s.ax + g["ty"] * s.ay) / (RHO_W * f), day=g["time"].dt.floor("D"))   # m2 s-1
         prod_d.append(g.groupby(["point", "day"])["ui"].mean().reset_index().assign(station=sid, product=prod))
 prod_d = pd.concat(prod_d, ignore_index=True)
 prod_d.to_csv("results/22_wind_products_daily.csv", index=False)
@@ -209,10 +214,10 @@ def rel_annual(mon, years):
 def trend(y):
     y = y.dropna()
     if len(y) < MIN_YEARS_TREND:
-        return dict(n=len(y), slope=np.nan, lo=np.nan, hi=np.nan, p=np.nan)
+        return dict(n=len(y), slope=np.nan, lo=np.nan, hi=np.nan, p=np.nan, mk_method="")
     mk = mann_kendall(pd.Series(y.values), x=y.index.values.astype(float), method="hamed_rao")
     return dict(n=len(y), slope=mk["slope_per_decade"], lo=mk["slope_lo_per_decade"],
-                hi=mk["slope_hi_per_decade"], p=mk["p_value"])
+                hi=mk["slope_hi_per_decade"], p=mk["p_value"], mk_method=mk["method_used"])
 
 
 # ---------------- agreement, homogeneity, trends ----------------
@@ -280,7 +285,8 @@ for sid in ORDER:
             t_ = trend(y)
             tr_rows.append(dict(station=sid, period=period, start=y0, end=y1, source=src, point=point,
                                 sampling=kind, n_years=t_["n"], first_year=int(y.dropna().index.min()) if t_["n"] else np.nan,
-                                trend_pct_dec=t_["slope"], lo=t_["lo"], hi=t_["hi"], p=t_["p"]))
+                                trend_pct_dec=t_["slope"], lo=t_["lo"], hi=t_["hi"], p=t_["p"],
+                                mk_method=t_["mk_method"]))
         add("airport", "station", "airport days", series[(sid, "airport")])
         for prod in PRODUCTS:
             for point in ("coast", "offshore"):
@@ -337,7 +343,7 @@ for ax, sid in zip(axes.ravel(), ORDER):
 for ax in axes.ravel()[n:]:
     ax.axis("off")
 axes[0, 0].legend(frameon=False, fontsize=4, loc="lower left")
-fig.suptitle(f"Monthly climatology of the upwelling index (m³ s⁻¹ per 100 m), {COMMON[0]}–{COMMON[1]}: airport vs "
+fig.suptitle(f"Monthly climatology of the upwelling index (m² s⁻¹), {COMMON[0]}–{COMMON[1]}: airport vs "
              f"ERA5 and CCMP at the nearest ocean cell (solid) and {OFFSHORE_KM:.0f} km offshore (dotted); "
              "r_m = r of monthly anomalies, ratio = airport / product level", fontsize=5.8)
 plt.tight_layout()
