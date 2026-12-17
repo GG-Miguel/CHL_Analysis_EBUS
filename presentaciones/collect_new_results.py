@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect every number of the new-results deck (notebooks 17, 18, 19) from the
+"""Collect every number of the new-results deck (notebooks 17, 18, 19, 22) from the
 result CSVs into presentaciones/new_results/data.json. Nothing is computed here
 except selecting rows and columns.
 
@@ -44,5 +44,9 @@ d["wind_stations"] = recs(pd.read_csv(R / "18_wind_stations.csv"))
 d["wind_trends"] = recs(pd.read_csv(R / "18_wind_ui_trends.csv"))
 d["wind_links"] = recs(pd.read_csv(R / "18_wind_chl_links.csv"))
 d["wind_download"] = recs(pd.read_csv(WIND / "download_log_P95.csv"))
+d["wind_products_agreement"] = recs(pd.read_csv(R / "22_wind_products_agreement.csv"))
+d["wind_products_homogeneity"] = recs(pd.read_csv(R / "22_wind_products_homogeneity.csv"))
+d["wind_products_trends"] = recs(pd.read_csv(R / "22_wind_products_trends.csv"))
+d["wind_products_windows"] = recs(pd.read_csv(R / "22_wind_products_windows.csv"))
 (OUT / "data.json").write_text(json.dumps(d, indent=1, ensure_ascii=False))
 print(f"Wrote {OUT / 'data.json'} (git {d['git_head']}, notebooks uncommitted: {d['uncommitted']})")

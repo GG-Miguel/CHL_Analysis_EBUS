@@ -242,7 +242,7 @@ s.addText([
   { text: `MODIS-Aqua L3b 8 días · 2002–2025 (tendencias en años completos 2003–2024) · Oceanografía Física, ULPGC · ${DATE}`,
     options: { fontSize: 16 } },
 ], { placeholder: "body" });
-s.addNotes("Presentación conjunta de todos los resultados del análisis (notebooks 02–21). Sustituye a los decks parciales: resultados P90/P97.5, series de clusters por percentil y núcleos/SST/viento. El cuerpo sigue el hilo del análisis; las series regionales de las nueve regionalizaciones en P90, P95 y P97.5 van en el anexo. Todos los números salen de presentaciones/master/data.json, generado desde los CSV de results/.");
+s.addNotes("Presentación conjunta de todos los resultados del análisis (notebooks 02–22). Sustituye a los decks parciales: resultados P90/P97.5, series de clusters por percentil y núcleos/SST/viento. El cuerpo sigue el hilo del análisis; las series regionales de las nueve regionalizaciones en P90, P95 y P97.5 van en el anexo. Todos los números salen de presentaciones/master/data.json, generado desde los CSV de results/.");
 
 // ---- mensaje principal
 s = content("El mensaje principal", "Introducción");
@@ -278,7 +278,7 @@ const parts = [
   ["MODIS frente a ESA-CCI", "13, 14", "Tendencias de núcleos GMM y deriva entre productos"],
   ["Núcleos de afloramiento", "17, 19", "Detección del núcleo dentro de cada régimen"],
   ["Clorofila × SST", "17, 20, 21", "Núcleo = Chl alta + agua fría (OISST y MODIS 4 km); α_UI"],
-  ["Viento", "18", "Índice de afloramiento con viento de aeropuertos"],
+  ["Viento", "18, 22", "Índice de afloramiento: aeropuertos, ERA5 y CCMP"],
 ];
 parts.forEach(([t, nb, d], i) => {
   const col = i % 4, row = Math.floor(i / 4);
@@ -975,83 +975,168 @@ s = content("α_UI y clorofila: relación débil, y la señal del norte viene de
 source(s, "results/21_alpha_ui_{vs_chl_trends,products}_P95.csv");
 s.addNotes("Notebook 21, parte C. Arriba: Spearman entre el α_UI de cada píxel P95 (referencia misma latitud) y la tendencia de clorofila del píxel (notebook 10, % por década). Con OC1 fija los valores son parecidos en C2 (0,24–0,25 en pico, amplitud y media) y cambian en C0. " +
   "Abajo: medianas de α por píxel con las dos SST y los dos periodos; 2003–2018 es un único procesado de MODIS SST (el cambio de 2019 fue de −0,09 °C, notebook 20). " +
-  "Cruce con el viento pendiente: solo la serie de Dakar es válida (sección 8).");
+  "Cruce con el viento (sección 8): ERA5 no muestra un aumento del índice de afloramiento en 2003–2024 en ningún aeropuerto, tampoco en el norte.");
 
 // =====================================================================
-// 8. VIENTO (18)
+// 8. VIENTO (18, 22)
 // =====================================================================
 const SEC8 = "Viento";
-divider(SEC8, "Viento: índice de afloramiento en aeropuertos", "Notebook 18 · METAR (Iowa Environmental Mesonet) junto a los parches de núcleo");
+const WNAME = { GMMI: "Essaouira", GMAT: "Tan-Tan", GCFV: "Fuerteventura", GMML: "El Aaiún", GMMH: "Dakhla",
+  GQPP: "Nouadhibou", GQNO: "Nouakchott-Oumtounsy", GQNN: "Nouakchott (antiguo)", GOSS: "Saint-Louis",
+  GOOY: "Dakar-Yoff", GOBD: "Diass (AIBD)", GBYD: "Banjul", GOGS: "Cap Skirring", GGOV: "Bissau" };
+const wName = (sid) => WNAME[sid] || sid;
+const WST = [...N.wind_stations].sort((a, b) => b.lat - a.lat);
+const wTr = (sid, period) => N.wind_trends.find((r) => r.station === sid && r.period === period && r.metric === "ui_mean");
+const wAg = (sid, prod) => N.wind_products_agreement.find((r) => r.station === sid && r.product === prod && r.point === "coast");
+const wHom = (sid, prod) => N.wind_products_homogeneity.find((r) => r.station === sid && r.product === prod);
+const wWin = (sid, prod, win) => N.wind_products_windows.find((r) => r.station === sid && r.product === prod && r.point === "coast" && r.window === win);
+const SOUTH = ["GOSS", "GOOY", "GOBD", "GBYD", "GOGS"];                       // 12–16°N, C0/C1 coast
+const LV_OK = ["GQPP", "GMMH", "GMML", "GMAT", "GOBD"], LV_LOW = ["GOSS", "GOOY", "GBYD", "GOGS", "GMMI"];   // level vs ERA5
+const NORTH = ["GQPP", "GMMH", "GMML", "GCFV", "GMAT", "GMMI"];               // north of 20°N
+const vals = (ids, prod, win) => ids.map((x) => wWin(x, prod, win)).filter(Boolean).map((r) => r.trend_pct_dec);
+const rngTxt = (v, d = 0) => `${sgn(Math.min(...v), d)} a ${sgn(Math.max(...v), d)}`;
+divider(SEC8, "Viento: aeropuertos, ERA5 y CCMP", "Notebooks 18 y 22 · METAR (Iowa Environmental Mesonet), reanálisis ERA5 y CCMP v3.1");
 
-s = content("Viento in situ: aeropuertos junto a los parches de núcleo", SEC8);
+s = content(`Viento in situ: ${WST.length} aeropuertos de ${num(WST[WST.length - 1].lat, 1)} a ${num(WST[0].lat, 1)}°N`, SEC8);
 {
   const rows = [[TH("Aeropuerto", { align: "left" }), TH("Lat"), TH("Registro"), TH("Años válidos"), TH("2003–2024"), TH("Franjas UTC"), TH("Eje costa")]];
-  [...N.wind_stations].sort((a, b) => b.lat - a.lat).forEach((r) => rows.push([TD(`${r.station} ${r.name}`, { align: "left" }), TD(num(r.lat)),
+  WST.forEach((r) => rows.push([TD(`${r.station} ${wName(r.station)}`, { align: "left" }), TD(num(r.lat)),
     TD(r.first_year ? `${r.first_year}–${r.last_year}` : "—"), TD(r.valid_years ?? 0),
-    TD(r.valid_years_2003_2024 ?? 0, { bold: r.valid_years_2003_2024 >= 15, color: r.valid_years_2003_2024 >= 15 ? C.accent1 : C.text1 }),
+    TD(r.valid_years_2003_2024 ?? 0, { bold: r.valid_years_2003_2024 >= 18, color: r.valid_years_2003_2024 >= 18 ? C.accent1 : C.text1 }),
     TD(r.daytime_only ? "solo día" : "24 h", { color: r.daytime_only ? C.accent3 : C.text1 }), TD(`${num(r.coast_angle_deg, 0)}°`)]));
-  s.addTable(rows, TABLE({ x: 0.5, y: 1.3, w: 8.4, colW: [2.4, 0.7, 1.2, 1.1, 1.0, 1.0, 1.0], rowH: 0.42, fontSize: 11.5 }));
+  s.addTable(rows, TABLE({ x: 0.5, y: 1.3, w: 8.4, colW: [2.6, 0.65, 1.2, 1.05, 0.95, 0.95, 1.0], rowH: 0.355, fontSize: 10.5 }));
 }
-noteCard(s, 9.15, 1.3, 3.7, 5.5, "Iowa Environmental Mesonet (METAR)", [
-  "Aeropuertos a ≤ 30 km de cada parche de núcleo B (≥ 100 píxeles) + el más cercano",
-  "Nouakchott cambia de aeropuerto en 2016 (GQNN → GQNO); coordenadas de GQNO corregidas con OurAirports",
-  "Años válidos: ≥ 10 meses con ≥ 15 días completos",
-], { bullets: true, size: 12 });
-source(s, "results/18_wind_stations.csv");
-s.addNotes("Eje costa = rumbo hacia el ecuador del eje principal de la costa (Natural Earth 10 m) en 150 km. Dakhla solo informa de día: incluye brisa marina y su nivel no es comparable.");
+noteCard(s, 9.15, 1.3, 3.7, 5.5, "METAR, posiciones y criterios", [
+  "Aeropuertos a ≤ 30 km de cada parche de núcleo B + el más cercano; además El Aaiún, Tan-Tan, Fuerteventura y Essaouira, sin parche",
+  "Posición: punto de referencia de OurAirports. En IEM Banjul está 15 km al sur, Essaouira en la ciudad y Nouakchott-Oumtounsy en el desierto",
+  "Nouakchott cambia de aeropuerto en 2016 (GQNN → GQNO)",
+  "Mes válido: regla OMM 11/5; año válido: ≥ 10 meses",
+  "Eje costa: costa continental suavizada en 150 km; Dakar con la Grande Côte",
+], { bullets: true, size: 11.5 });
+source(s, "results/18_wind_stations.csv · scripts/data_prep/download_iem_asos_wind.py");
+s.addNotes("Eje costa = rumbo hacia el ecuador del eje principal (PCA) de la costa continental de Natural Earth 10 m, simplificada a 0,2° y remuestreada cada 2 km, en 150 km alrededor del aeropuerto. Sensibilidad: con el eje girado ±15° el índice cambia unos pocos %. Tan-Tan solo informa de día.");
 
 s = content("Índice de afloramiento: ciclo estacional", SEC8);
 fitImage(s, "P95/18_wind_ui_climatology.png", { x: 0.4, y: 1.2, w: 8.6, h: 5.75 }, "Mapa de aeropuertos y parches; índice mensual por aeropuerto con la clorofila del parche más cercano");
-noteCard(s, 9.25, 1.3, 3.6, 5.5, "Índice tipo Bakun", [
-  "τ = ρa·Cd·|U|·U por informe; media de franjas de 3 h; día válido solo con todas sus franjas",
-  "UI = τ a lo largo de la costa / (ρw·f), m³ s⁻¹ por 100 m; positivo = Ekman hacia mar adentro",
-  { text: "Sur (Dakar, St-Louis): máximo mar–may, ~0 jul–sep; la Chl de C0 sigue el mismo ciclo", options: { color: RC.C0 } },
+noteCard(s, 9.25, 1.3, 3.6, 5.5, "Índice tipo Bakun, en SI", [
+  "τ = ρa·Cd·|U|·U por parte METAR; valor diario = media de todos los partes del día (dato crudo)",
+  "UI = τ a lo largo de la costa / (ρw·f), en m² s⁻¹: transporte de Ekman por metro de costa; positivo = hacia mar adentro (×100 = m³ s⁻¹ por 100 m)",
+  { text: "Sur (Dakar, Saint-Louis): máximo mar–may, ~0 jul–sep; la Chl de C0 sigue el mismo ciclo", options: { color: RC.C0 } },
   { text: "Norte (Nouadhibou, Dakhla): positivo todo el año, máximo jun–jul; la Chl culmina sep–oct", options: { color: RC.C2 } },
 ], { bullets: true, size: 12 });
 source(s, "figures/P95/18_wind_ui_climatology.png");
-s.addNotes("Cd = 1,3·10⁻³, ρa = 1,22 kg m⁻³, ρw = 1025 kg m⁻³. Barras: media ± desviación típica del índice mensual 2003–2024.");
+s.addNotes("Cd = 1,3·10⁻³, ρa = 1,22 kg m⁻³, ρw = 1025 kg m⁻³, velocidad METAR en nudos pasada a m s⁻¹ (1 kt = 0,514444 m s⁻¹). Calmas y dirección variable = esfuerzo nulo. Barras: media ± desviación típica del índice mensual 2003–2024.");
 
-s = content("Tendencias del índice de afloramiento", SEC8);
-fitImage(s, "P95/18_wind_ui_annual.png", { x: 0.4, y: 1.2, w: 6.5, h: 5.75 }, "Series anuales del índice por aeropuerto con tendencias");
+s = content("Tendencias del índice en los aeropuertos", SEC8);
+fitImage(s, "P95/18_wind_ui_annual.png", { x: 0.4, y: 1.2, w: 6.3, h: 5.75 }, "Series anuales del índice por aeropuerto con tendencias");
 {
-  const rows = [[TH("Aeropuerto", { align: "left" }), TH("Periodo"), TH("Años"), TH("Media"), TH("Pendiente / década"), TH("Serie válida")]];
-  const tw = N.wind_trends.filter((r) => r.metric === "ui_mean" && r.mk_p !== null &&
-    (r.period === "2003–2024" || (r.period === "full record" && r.valid)));
-  tw.forEach((r) => { const st = N.wind_stations.find((x) => x.station === r.station);
-    rows.push([TD(`${st.name}`, { align: "left", color: r.valid ? C.text1 : C.accent5 }), TD(`${r.first_year}–${r.last_year}`), TD(r.n_years), TD(num(r.mean, 0)),
-      trendCell(r.slope_per_decade, r.mk_p, r.mk_q, { muted: !r.valid }), TD(r.valid ? "sí" : "no", { bold: r.valid, color: r.valid ? C.accent1 : C.accent5 })]); });
-  s.addTable(rows, TABLE({ x: 7.1, y: 1.3, w: 5.75, colW: [1.45, 1.05, 0.55, 0.65, 1.15, 0.9], rowH: 0.45, fontSize: 10.5 }));
+  const rows = [[TH("Aeropuerto", { align: "left" }), TH("Periodo"), TH("Años"), TH("Media\nm² s⁻¹"), TH("% / década")]];
+  const tw = N.wind_trends.filter((r) => r.metric === "ui_mean" && r.valid && r.mk_p !== null);
+  tw.forEach((r) => rows.push([TD(wName(r.station), { align: "left" }), TD(`${r.first_year}–${r.last_year}`), TD(r.n_years),
+    TD(num(r.mean, 2)), trendCell(r.pct_of_mean_per_decade, r.mk_p, r.mk_q)]));
+  s.addTable(rows, TABLE({ x: 6.95, y: 1.3, w: 5.9, colW: [1.75, 1.15, 0.6, 0.95, 1.45], rowH: 0.36, fontSize: 10.5 }));
 }
 {
-  const dk = N.wind_trends.find((r) => r.station === "GOOY" && r.period === "full record" && r.metric === "ui_mean");
+  const nAll = N.wind_trends.filter((r) => r.metric === "ui_mean" && r.mk_p !== null).length;
+  const nVal = N.wind_trends.filter((r) => r.metric === "ui_mean" && r.valid && r.mk_p !== null).length;
   textBox(s, [
-    { text: "Media anual del índice, m³ s⁻¹ por 100 m. Válida: ≥ 80 % de los años, sin huecos largos ni saltos de calmas.", options: { fontSize: 11, color: C.accent5, breakLine: true, paraSpaceAfter: 6 } },
-    { text: `Solo Dakar es válido: ${sgn(dk.slope_per_decade)} por década en ${dk.first_year}–${dk.last_year} (p ${pf(dk.mk_p)}). No hay tendencia del viento que explique la clorofila.`, options: { fontSize: 13, bold: true, color: C.text2 } },
-  ], { x: 7.1, y: 5.4, w: 5.75, h: 1.5 });
+    { text: `Solo series válidas (${nVal} de ${nAll}): ≥ 80 % de los años, huecos ≤ 3 años y sin salto en la fracción de calmas + dirección variable.`, options: { fontSize: 11, color: C.accent5, breakLine: true, paraSpaceAfter: 6 } },
+    { text: "Las bajadas fuertes del sur coinciden con saltos frente a ERA5: no son tendencias del viento (siguientes diapositivas).", options: { fontSize: 13, bold: true, color: C.accent3 } },
+  ], { x: 6.95, y: 5.55, w: 5.9, h: 1.4 });
 }
 source(s, "results/18_wind_ui_trends.csv");
-s.addNotes("Theil–Sen + Mann–Kendall (Hamed–Rao); BH-FDR sobre las estaciones válidas en cada periodo. Las series no válidas (en gris) se muestran solo como referencia: cubren menos años o tienen saltos en la fracción de calmas (cambios de instrumento o de informe).");
+s.addNotes("Theil–Sen + Mann–Kendall (Hamed–Rao, con respaldo de 3 retardos si la varianza sale negativa); BH-FDR sobre las series válidas de cada periodo. Registro completo = el tramo más largo de años válidos sin huecos de más de 3 años.");
+
+s = content("Aeropuertos frente a ERA5 y CCMP: misma variabilidad, distinto nivel", SEC8);
+{
+  const rows = [[TH("Aeropuerto", { align: "left" }), TH("r diario"), TH("r anomalías\nmensuales"), TH("r ciclo\nestacional"), TH("Nivel\naerop. / ERA5"), TH("Nivel\naerop. / CCMP")]];
+  WST.forEach((r) => {
+    const e = wAg(r.station, "ERA5"), c = wAg(r.station, "CCMP");
+    if (!e) return;
+    const lv = (x) => TD(num(x.level_ratio, 2), { color: x.level_ratio < 0.6 ? C.accent3 : C.text1 });
+    rows.push([TD(wName(r.station), { align: "left" }), TD(num(e.r_daily, 2)),
+      TD(num(e.r_monthly_anom, 2), { bold: e.r_monthly_anom >= 0.7, color: e.r_monthly_anom < 0.5 ? C.accent3 : C.text1 }),
+      TD(num(e.r_seasonal_cycle, 2)), lv(e), c ? lv(c) : TD("—")]);
+  });
+  s.addTable(rows, TABLE({ x: 0.5, y: 1.3, w: 8.4, colW: [2.4, 1.1, 1.25, 1.15, 1.25, 1.25], rowH: 0.355, fontSize: 10.5 }));
+}
+{
+  const r = WST.map((x) => wAg(x.station, "ERA5")).filter(Boolean);
+  const north = r.filter((x) => NORTH.includes(x.station)), south = r.filter((x) => SOUTH.includes(x.station));
+  const rg = (a, k) => `${num(Math.min(...a.map((x) => x[k])), 2)}–${num(Math.max(...a.map((x) => x[k])), 2)}`;
+  noteCard(s, 9.15, 1.3, 3.7, 5.5, "Lectura", [
+    `Ciclo estacional casi idéntico (r ${rg(r, "r_seasonal_cycle")}) y r diario ${rg(r, "r_daily")}`,
+    `Anomalías mensuales: r ${rg(north, "r_monthly_anom")} al norte de 20°N, ${rg(south, "r_monthly_anom")} en el sur`,
+    { text: `Nivel aeropuerto / ERA5: ${rg(r.filter((x) => LV_OK.includes(x.station)), "level_ratio")} en Nouadhibou, Dakhla, El Aaiún, Tan-Tan y Diass; ${rg(r.filter((x) => LV_LOW.includes(x.station)), "level_ratio")} en Saint-Louis, Dakar-Yoff, Banjul, Cap Skirring y Essaouira (tierra adentro): viento frenado sobre tierra`, options: { color: C.accent3 } },
+    "Celda ERA5 / CCMP: la celda oceánica más cercana (máscara tierra–mar de ERA5 < 0,5)",
+  ], { bullets: true, size: 12 });
+}
+source(s, "results/22_wind_products_agreement.csv (celda costera, 2003–2024)");
+s.addNotes("ERA5 no asimila el viento a 10 m de los aeropuertos sobre tierra, así que es una referencia casi independiente; CCMP v3.1 combina ERA5 con escaterómetros y radiómetros sobre el océano. El índice de los productos se calcula con el mismo eje de costa y solo en las horas UTC que informa cada aeropuerto. Nivel = media del aeropuerto / media del producto en los días comunes.");
+
+s = content("Saltos en las series de los aeropuertos", SEC8);
+fitImage(s, "22_wind_products_annual.png", { x: 0.4, y: 1.2, w: 8.5, h: 5.75 }, "Anomalías anuales del índice: aeropuerto, ERA5, CCMP y diferencia aeropuerto − ERA5 con sus rupturas");
+{
+  const br = WST.map((x) => wHom(x.station, "ERA5")).filter((h) => h && h.break_flag);
+  const rows = [[TH("Aeropuerto", { align: "left" }), TH("Año"), TH("Salto")]];
+  br.forEach((h) => rows.push([TD(wName(h.station), { align: "left" }), TD(h.break_year), TD(`${sgn(h.step_pct, 0)} %`, { bold: true, color: h.step_pct < 0 ? C.accent3 : C.accent1 })]));
+  s.addTable(rows, TABLE({ x: 9.15, y: 1.3, w: 3.7, colW: [1.9, 0.8, 1.0], rowH: 0.32, fontSize: 10.5 }));
+  textBox(s, [
+    { text: "Ruptura de Pettitt en aeropuerto − ERA5 (p < 0,05 y salto ≥ 5 % del nivel medio).", options: { fontSize: 11, color: C.accent5, breakLine: true, paraSpaceAfter: 6 } },
+    { text: "Coinciden con cambios de instrumento, de práctica (partes en m s⁻¹, redondeo a 5 kt, dirección variable) o de emplazamiento. El Aaiún: además un salto en 2005 (p ≈ 0,1) y una deriva posterior frente a ERA5.", options: { fontSize: 12, color: C.text1 } },
+  ], { x: 9.15, y: 1.45 + 0.32 * (br.length + 1), w: 3.7, h: 5.4 - 0.32 * (br.length + 1) });
+}
+source(s, "results/22_wind_products_homogeneity.csv · figures/22_wind_products_annual.png");
+s.addNotes("Anomalías anuales relativas (% del nivel medio) con el producto muestreado en los mismos días que el aeropuerto. Diferencia D = aeropuerto − ERA5 en la celda costera. Saltos sin p < 0,05 (p. ej. El Aaiún 2005, p ≈ 0,1) no entran en la tabla.");
+
+s = content("Tendencias del viento: ERA5 y CCMP", SEC8);
+{
+  const cols = [["ERA5", "1940–2025"], ["ERA5", "1980–2025"], ["ERA5", "2003–2024"], ["CCMP", "1997–2025"], ["CCMP", "2003–2024"]];
+  const rows = [[TH("Aeropuerto", { align: "left" }), ...cols.map(([p, w]) => TH(`${p}\n${w}`)), TH("Aeropuerto\n2003–2024")]];
+  WST.forEach((r) => {
+    const one = (v, pv) => (v === null || v === undefined || Number.isNaN(v) ? TD("—", { color: C.accent5 })
+      : TD(sgn(v) + sigMark(pv, null), { bold: pv < 0.05, color: pv < 0.05 ? (v < 0 ? C.accent3 : C.accent1) : C.text1 }));
+    const cells = cols.map(([p, w]) => { const t = wWin(r.station, p, w); return t ? one(t.trend_pct_dec, t.p) : TD("—", { color: C.accent5 }); });
+    const a = wTr(r.station, "2003–2024");
+    const ac = !a || a.mk_p === null ? TD("—", { color: C.accent5 })
+      : a.valid ? one(a.pct_of_mean_per_decade, a.mk_p) : TD("n.v.", { color: C.accent5, fill: { color: "F2F2F2" } });
+    rows.push([TD(wName(r.station), { align: "left" }), ...cells, ac]);
+  });
+  s.addTable(rows, TABLE({ x: 0.5, y: 1.3, w: 8.6, colW: [1.9, 1.1, 1.1, 1.1, 1.1, 1.1, 1.2], rowH: 0.34, fontSize: 10.5 }));
+}
+noteCard(s, 9.35, 1.3, 3.5, 5.5, "Lectura", [
+  `ERA5 1940–2025: ${rngTxt(vals(NORTH, "ERA5", "1940–2025"), 1)} %/década al norte de 20°N y ${rngTxt(vals(SOUTH, "ERA5", "1940–2025"), 1)} en el sur`,
+  { text: `Desde 1980 el sur se debilita: ${rngTxt(vals(SOUTH, "ERA5", "1980–2025"), 1)} %/década en ERA5`, options: { color: RC.C0, bold: true } },
+  `2003–2024: ERA5 ≈ 0 (${rngTxt(vals([...SOUTH, ...NORTH], "ERA5", "2003–2024"), 1)}); CCMP ${rngTxt(vals(SOUTH, "CCMP", "2003–2024"), 1)} en el sur, pero ${rngTxt(vals(SOUTH, "CCMP", "1997–2025"), 1)} en 1997–2025: posible efecto de los escaterómetros`,
+  { text: "Aeropuertos (n.v. = serie no válida): saltos, no clima", options: { color: C.accent5 } },
+  { text: "No apoya una intensificación del viento en 2003–2024 (contrasta con α_UI en C2)", options: { color: C.accent3, bold: true } },
+  { text: "%/década · * p < 0,05 · · p < 0,1", options: { color: C.accent5, fontSize: 10 } },
+], { bullets: true, size: 11.5 });
+source(s, "results/22_wind_products_windows.csv · results/22_wind_products_trends.csv");
+s.addNotes("Tendencias relativas (% del nivel medio por década) de las anomalías anuales del índice en la celda costera de cada aeropuerto, con todos los días del producto (ERA5 desde 1940, CCMP desde 1997). Theil–Sen; p de Mann–Kendall con corrección Hamed–Rao. Las celdas vecinas comparten viento: no son tests independientes.");
 
 s = content("¿Explica el viento la clorofila de los núcleos?", SEC8);
 fitImage(s, "P95/18_wind_chl_links.png", { x: 0.4, y: 1.2, w: 8.4, h: 3.3 }, "Correlaciones entre la clorofila de cada parche de núcleo y el índice de su aeropuerto");
 {
   const rows = [[TH("Parche – aeropuerto más cercano", { align: "left" }), TH("Meses"), TH("r lag 0"), TH("r Chl +1 mes"), TH("Años"), TH("ρ anual")]];
   const cell = (v, p) => (v === null || v === undefined ? TD("—", { color: C.accent5 }) : TD(`${num(v, 2)} (p ${pf(p)})`, { bold: p < 0.05, color: p < 0.05 ? C.accent1 : C.text1 }));
-  N.wind_links.filter((r) => r.closest).forEach((r) => rows.push([TD(`${r.patch} – ${r.name}`, { align: "left", color: RC[r.patch.slice(0, 2)], bold: true }),
+  N.wind_links.filter((r) => r.closest).forEach((r) => rows.push([TD(`${r.patch} – ${wName(r.station)}`, { align: "left", color: RC[r.patch.slice(0, 2)], bold: true }),
     TD(r.n_months), cell(r.r_anom_lag0, r.p_lag0), cell(r.r_anom_chl_lag1, r.p_lag1), TD(r.n_years), cell(r.rho_annual_mean, r.p_annual_mean)]));
   s.addTable(rows, TABLE({ x: 0.5, y: 4.6, w: 8.3, colW: [2.6, 0.7, 1.45, 1.45, 0.65, 1.45], rowH: 0.3, fontSize: 10 }));
 }
 {
   const l = N.wind_links.find((r) => r.closest && r.station === "GOOY");
+  const qs = N.wind_links.flatMap((r) => ["q_lag0", "q_lag1", "q_annual_mean", "q_top3_vs_peak"].map((k) => r[k])).filter((q) => q !== null && q !== undefined);
+  const nq = qs.filter((q) => q < 0.05).length;
   noteCard(s, 9.05, 1.3, 3.8, 5.5, "Lectura", [
-    { text: `C0 – Dakar: r = ${num(l.r_anom_lag0, 2)} (p ${pf(l.p_lag0)}) en anomalías mensuales; ρ anual ${num(l.rho_annual_mean, 2)} (p ${pf(l.p_annual_mean)})`, options: { color: RC.C0, bold: true } },
+    { text: `${nq} de ${qs.length} correlaciones pasan FDR`, options: { bold: true, color: C.accent3 } },
+    { text: `C0 – Dakar: r = ${num(l.r_anom_lag0, 2)} (p ${pf(l.p_lag0)}) en anomalías mensuales; con la Chl un mes después r = ${num(l.r_anom_chl_lag1, 2)} (p ${pf(l.p_lag1)})`, options: { color: RC.C0 } },
     { text: "C2 (Nouadhibou, Dakhla): correlación nula o negativa; la clorofila del núcleo norte no sigue al viento local", options: { color: RC.C2 } },
-    "Pocos años completos de viento y clorofila a la vez en la mayoría de parches",
     "Viento de aeropuerto = viento costero sobre tierra: índice aproximado",
   ], { bullets: true, size: 12 });
 }
 source(s, "results/18_wind_chl_links.csv · figures/P95/18_wind_chl_links.png");
-s.addNotes("p de las anomalías mensuales con n efectivo a partir de las autocorrelaciones de lag 1. Spearman anual solo con ≥ 10 años comunes.");
+s.addNotes("p de las anomalías mensuales con n efectivo a partir de las autocorrelaciones de lag 1. Spearman anual solo con ≥ 10 años comunes. BH-FDR sobre los pares parche–aeropuerto: una familia para los dos retardos mensuales y otra para las dos métricas anuales.");
 
 // =====================================================================
 // 9. SÍNTESIS
@@ -1097,7 +1182,7 @@ const cautions = [
   ["Ruido de HDBSCAN", `En P90 el ${pct(noisePct("90"))} de los píxeles no se asigna a ningún cluster`],
   ["Fondo del norte", "Máximo de la serie en 2023–2024 en P97.5: vigilar con los próximos años"],
   ["SST en el norte", "Ni OISST ni MODIS 4 km separan núcleo y periferia en C2: el núcleo norte se define solo con clorofila"],
-  ["Viento", "Solo Dakar cubre 2003–2024 con una serie homogénea; el resto tiene huecos o saltos"],
+  ["Viento", "Las series de aeropuerto tienen saltos de instrumento y de práctica: tendencias solo con ERA5. ERA5 y CCMP discrepan en el sur en 2003–2024"],
 ];
 cautions.forEach(([h, dd], i) => {
   const col = i % 3, row = Math.floor(i / 3);
@@ -1116,7 +1201,7 @@ const concl = [
   ["Regímenes", "Sur primavera, sur invierno, Cabo Blanco y norte permanente son robustos a percentil y método. Elegir el percentil principal (P95 para núcleos) y una regionalización de referencia."],
   ["Tendencias", "Patrón de signo coherente (sur baja, norte sube en la periferia) sin significación tras FDR. Excluir 2002 y 2025 de las métricas de área y repetir."],
   ["Núcleo y SST", `Núcleo = percentil fijo alto dentro de cada régimen + agua fría; Gi* como limpieza espacial; descartar A. En el norte, solo clorofila. α_UI: el norte se intensifica (${((a) => `${sgn(Math.min(...a), 0)} a ${sgn(Math.max(...a), 0)}°`)(AU.regimes.filter((x) => x.regime === "C2 north permanent").map((x) => x.alpha))}), sobre todo por 2019–2024.`],
-  ["Producto y viento", "MODIS como producto principal; ESA-CCI solo para estructura. Viento: homogeneizar series y comparar con ERA5."],
+  ["Producto y viento", "MODIS como producto principal; ESA-CCI solo para estructura. Viento: ERA5 como referencia (≈ 0 en 2003–2024; el sur se debilita desde 1980); aeropuertos solo para la variabilidad; revisar CCMP en el sur."],
 ];
 concl.forEach(([t, b], i) => {
   const x = 0.8 + (i % 2) * 6.0, y = 1.85 + Math.floor(i / 2) * 2.55;
@@ -1125,7 +1210,7 @@ concl.forEach(([t, b], i) => {
   textBox(s, [{ text: t, options: { bold: true, fontSize: 18, color: C.accent6, breakLine: true, paraSpaceAfter: 6 } },
     { text: b, options: { fontSize: 14, color: C.background1 } }], { x: x + 0.2, y: y + 0.15, w: 5.3, h: 2.0 });
 });
-textBox(s, [{ text: `Datos: results/ (git ${D.git_head}${D.notebooks_uncommitted ? " + cambios sin commit en notebooks" : ""}) · /data/mgg/InSitu/IEM_ASOS · /data/mgg/Satelite/SST`,
+textBox(s, [{ text: `Datos: results/ (git ${D.git_head}${D.notebooks_uncommitted ? " + cambios sin commit en notebooks" : ""}) · /data/mgg/InSitu/IEM_ASOS · /data/mgg/Satelite/{SST,Wind}`,
   options: { fontSize: 10, color: C.accent6, italic: true } }], { x: 0.8, y: 7.0, w: 11, h: 0.3, margin: 0 });
 s.addNotes("Decisiones pendientes para el manuscrito: percentil principal, regionalización de referencia y definición del núcleo.");
 
