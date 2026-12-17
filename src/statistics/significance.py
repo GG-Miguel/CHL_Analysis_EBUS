@@ -189,7 +189,8 @@ def mann_kendall(
         slope, intercept, intercept_at_x0,
         slope_lo, slope_hi,
         slope_per_decade, slope_lo_per_decade, slope_hi_per_decade,
-        n
+        n, method_used ("hamed_rao_lag3" or "original" when the full-lag
+        Hamed–Rao variance is negative and its p is NaN)
     """
     arr_full = np.asarray(y, dtype=float)
     mask = ~np.isnan(arr_full)
@@ -204,13 +205,23 @@ def mann_kendall(
             "slope_lo": nan, "slope_hi": nan,
             "slope_per_decade": nan,
             "slope_lo_per_decade": nan, "slope_hi_per_decade": nan,
-            "n": n,
+            "n": n, "method_used": method,
         }
 
+    method_used = method
     if method == "original":
         res = mk.original_test(arr, alpha=alpha)
     elif method == "hamed_rao":
         res = mk.hamed_rao_modification_test(arr, alpha=alpha)
+        if not np.isfinite(res.p):
+            # with all lags the correction factor can be negative (negative
+            # variance, p = NaN); fall back to the first 3 lags (Hamed & Rao
+            # 1998), then to the uncorrected test
+            res = mk.hamed_rao_modification_test(arr, alpha=alpha, lag=3)
+            method_used = "hamed_rao_lag3"
+            if not np.isfinite(res.p):
+                res = mk.original_test(arr, alpha=alpha)
+                method_used = "original"
     else:
         raise ValueError(f"unknown Mann–Kendall method {method!r}")
 
@@ -240,6 +251,7 @@ def mann_kendall(
         "slope_lo_per_decade": float(slope_lo) * 10.0,
         "slope_hi_per_decade": float(slope_hi) * 10.0,
         "n": n,
+        "method_used": method_used,
     }
 
 
