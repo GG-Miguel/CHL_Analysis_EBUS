@@ -43,6 +43,12 @@ Method (parameters fixed before running)
                     products, and of the products with every day (coast and
                     offshore cells), 2003–2024 and the airport's full-record
                     span of notebook 18 (ERA5: years on disk; CCMP from 1997).
+  Product windows   the same relative trends of the products alone (every
+                    day, coast and offshore cells) over fixed windows, so the
+                    stations can be compared on a common period: ERA5
+                    1940–2025, 1960–2025, 1980–2025, 1997–2025, 2003–2024;
+                    CCMP 1997–2025, 2003–2024 (window covered from its first
+                    year, >= 15 years).
 
 Env WIND_PRODUCTS_DIR (default /data/mgg/Satelite/Wind).
 
@@ -52,6 +58,7 @@ Outputs
   results/22_wind_products_agreement.csv    r, level ratio, seasonal-cycle r
   results/22_wind_products_homogeneity.csv  difference series: Pettitt break, trend
   results/22_wind_products_trends.csv       relative trends of airport and products
+  results/22_wind_products_windows.csv      relative trends of ERA5 / CCMP over fixed windows
   figures/22_wind_products_seasonal.png, 22_wind_products_annual.png, 22_wind_products_trends.png
 """
 
@@ -299,6 +306,25 @@ trd = pd.DataFrame(tr_rows)
 ag.to_csv("results/22_wind_products_agreement.csv", index=False)
 hom.to_csv("results/22_wind_products_homogeneity.csv", index=False)
 trd.to_csv("results/22_wind_products_trends.csv", index=False)
+WINDOWS = {"ERA5": [(1940, 2025), (1960, 2025), (1980, 2025), (1997, 2025), (2003, 2024)],
+           "CCMP": [(1997, 2025), (2003, 2024)]}
+win_rows = []
+for sid in ORDER:
+    for prod, wins in WINDOWS.items():
+        for point in ("coast", "offshore"):
+            y_all = series.get((sid, prod, point, "all"))
+            if y_all is None:
+                continue
+            for y0, y1 in wins:
+                y = y_all[(y_all.index >= y0) & (y_all.index <= y1)].dropna()
+                if len(y) < 15 or y.index.min() > y0:
+                    continue
+                t_ = trend(y)
+                win_rows.append(dict(station=sid, product=prod, point=point, window=f"{y0}–{y1}", start=y0, end=y1,
+                                     n_years=t_["n"], trend_pct_dec=t_["slope"], lo=t_["lo"], hi=t_["hi"], p=t_["p"],
+                                     mk_method=t_["mk_method"]))
+win = pd.DataFrame(win_rows)
+win.to_csv("results/22_wind_products_windows.csv", index=False)
 with pd.option_context("display.width", 250, "display.max_rows", 200):
     print("\n=== Agreement 2003–2024 (coast cells) ===")
     print(ag[ag["point"] == "coast"].drop(columns="point").round(2).to_string(index=False))
@@ -311,6 +337,10 @@ with pd.option_context("display.width", 250, "display.max_rows", 200):
     print("\n=== Relative trends (% of mean level per decade; coast cells) ===")
     print(w.pivot_table(index=["station", "period"], columns="col", values="trend_pct_dec").round(1).to_string())
     print(w.pivot_table(index=["station", "period"], columns="col", values="p").round(3).to_string())
+    w = win[win["point"] == "coast"].assign(col=lambda x: x["product"] + " " + x["window"])
+    print("\n=== ERA5 / CCMP over fixed windows (% of mean level per decade; coast cells, every day) ===")
+    print(w.pivot_table(index="station", columns="col", values="trend_pct_dec", sort=False).round(1).to_string())
+    print(w.pivot_table(index="station", columns="col", values="p", sort=False).round(3).to_string())
 
 # ---------------- figure 1: seasonal cycles 2003–2024 ----------------
 n = len(ORDER)
