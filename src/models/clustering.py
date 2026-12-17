@@ -637,3 +637,261 @@ def select_optimal_k_seasonal(
         records.append({"k": k, "silhouette": sil, "inertia": km.inertia_})
 
     return pd.DataFrame(records)
+
+
+# ---------------------------------------------------------------------------
+# Harmonic smoothing + Gaussian mixture (alternative to HDBSCAN, notebook 11)
+# ---------------------------------------------------------------------------
+def harmonic_smooth_cycles(
+    cycles: np.ndarray,
+    periods: np.ndarray,
+    n_harmonics: int = 3,
+    min_valid: int = 20,
+    log: bool = True,
+    period_days: float = 8.0,
+) -> dict:
+    """Fit mean + ``n_harmonics`` annual harmonics to each pixel's 8-day cycle.
+
+    Each row of ``cycles`` (n_pixels, n_periods) is fitted by least squares on
+    its valid periods only, so empty periods are filled by the fit instead of
+    being set to 0 after z-scoring (as ``_zscore_cycles`` does). With
+    ``log=True`` the fit is done on log10(Chl), the usual scale for
+    chlorophyll (lognormal, sharp blooms).
+
+    The time of period k is its mid-composite day of year, (k - 0.5) * 8 - 0.5
+    (MODIS composites are dated DOY 5, 13, ..., 357).
+
+    Returns dict with
+        smooth   (n_pixels, n_periods) fitted cycle (log10 if ``log``); NaN rows
+                 for pixels with fewer than ``min_valid`` valid periods
+        coefs    (n_pixels, 1 + 2 * n_harmonics): mean, cos/sin per harmonic
+        r2       variance of the valid periods explained by the fit
+        n_valid  number of valid periods per pixel
+        amplitude  max - min of the fitted cycle; with ``log=True`` this is
+                 log10(peak / trough), the fold change of the seasonal cycle
+        strength std of the fitted cycle (in log10 units if ``log``)
+    """
+    y = np.asarray(cycles, dtype=float)
+    if log:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            y = np.where(y > 0, np.log10(y), np.nan)
+    doy = (np.asarray(periods, dtype=float) - 0.5) * period_days - 0.5
+    w = 2 * np.pi * doy / 365.25
+    cols = [np.ones_like(w)]
+    for h in range(1, n_harmonics + 1):
+        cols += [np.cos(h * w), np.sin(h * w)]
+    X = np.column_stack(cols)  # (n_periods, n_coef)
+    valid = np.isfinite(y)
+    n_valid = valid.sum(axis=1)
+    yz = np.where(valid, y, 0.0)
+    W = valid.astype(float)
+    XtWX = np.einsum("pk,np,pj->nkj", X, W, X)
+    XtWy = np.einsum("pk,np->nk", X, W * yz)
+    ok = n_valid >= max(min_valid, X.shape[1] + 1)
+    coefs = np.full((y.shape[0], X.shape[1]), np.nan)
+    coefs[ok] = np.linalg.solve(XtWX[ok], XtWy[ok][..., None])[..., 0]
+    smooth = coefs @ X.T
+    with np.errstate(invalid="ignore", divide="ignore"):
+        resid = np.where(valid, y - smooth, np.nan)
+        ss_res = np.nansum(resid ** 2, axis=1)
+        ym = np.nanmean(np.where(valid, y, np.nan), axis=1, keepdims=True)
+        ss_tot = np.nansum(np.where(valid, (y - ym) ** 2, np.nan), axis=1)
+        r2 = np.where(ok & (ss_tot > 0), 1 - ss_res / ss_tot, np.nan)
+    smooth[~ok] = np.nan
+    amp = np.full(y.shape[0], np.nan)
+    sd = np.full(y.shape[0], np.nan)
+    amp[ok] = smooth[ok].max(axis=1) - smooth[ok].min(axis=1)
+    sd[ok] = smooth[ok].std(axis=1)
+    return {"smooth": smooth, "coefs": coefs, "r2": r2, "n_valid": n_valid,
+            "amplitude": amp, "strength": sd}
+
+
+def seasonal_shape_features(
+    smooth: np.ndarray,
+    amplitude: np.ndarray | None = None,
+    n_components: int | None = None,
+    var_target: float = 0.99,
+    amplitude_weight: float = 1.0,
+) -> tuple[np.ndarray, object]:
+    """PCA features of the z-scored smoothed cycles (shape), optionally + amplitude.
+
+    Rows with NaN must be removed beforehand. Z-scoring keeps only the shape
+    (timing) of the cycle; ``amplitude`` (e.g. log10 peak/trough from
+    ``harmonic_smooth_cycles``) is standardised and appended as one extra
+    column scaled to the std of PC1 times ``amplitude_weight``, so weakly and
+    strongly seasonal regions with the same timing can be told apart
+    (``amplitude_weight=0`` or ``amplitude=None`` = shape only).
+    """
+    from sklearn.decomposition import PCA
+    z = smooth - smooth.mean(axis=1, keepdims=True)
+    sd = z.std(axis=1, keepdims=True)
+    sd[sd == 0] = 1.0
+    z = z / sd
+    pca = PCA(n_components=n_components) if n_components else PCA()
+    scores = pca.fit_transform(z)
+    if not n_components:
+        k = int(np.searchsorted(np.cumsum(pca.explained_variance_ratio_), var_target) + 1)
+        scores = scores[:, :k]
+    if amplitude is not None and amplitude_weight > 0:
+        a = (amplitude - amplitude.mean()) / (amplitude.std() or 1.0)
+        scores = np.column_stack([scores, a * scores[:, 0].std() * amplitude_weight])
+    return scores, pca
+
+
+def gmm_select_k(
+    X: np.ndarray,
+    k_range=range(2, 9),
+    seed: int = 0,
+    n_init: int = 3,
+    covariance_type: str = "full",
+) -> pd.DataFrame:
+    """BIC/AIC and subsampled silhouette of Gaussian mixtures for each k."""
+    from sklearn.mixture import GaussianMixture
+    rows = []
+    for k in k_range:
+        g = GaussianMixture(n_components=k, covariance_type=covariance_type,
+                            n_init=n_init, random_state=seed).fit(X)
+        lab = g.predict(X)
+        rows.append({"k": k, "bic": g.bic(X), "aic": g.aic(X),
+                     "silhouette": _silhouette(X, lab, 10000, seed) if len(np.unique(lab)) > 1 else np.nan,
+                     "min_weight": float(g.weights_.min())})
+    return pd.DataFrame(rows)
+
+
+def cluster_seasonal_gmm(
+    X: np.ndarray,
+    k: int,
+    seed: int = 0,
+    n_init: int = 5,
+    covariance_type: str = "full",
+):
+    """Gaussian mixture on seasonal features. Every pixel gets a label (no noise)
+    and a posterior probability per cluster. Labels are ordered by the cluster
+    mean of the first feature (PC1) so they are reproducible between runs.
+
+    Returns labels (n,), posterior (n, k), fitted GaussianMixture.
+    """
+    from sklearn.mixture import GaussianMixture
+    g = GaussianMixture(n_components=k, covariance_type=covariance_type,
+                        n_init=n_init, random_state=seed).fit(X)
+    post = g.predict_proba(X)
+    order = np.argsort(g.means_[:, 0])
+    post = post[:, order]
+    labels = post.argmax(axis=1)
+    return labels, post, g
+
+
+# ---------------------------------------------------------------------------
+# Spatially constrained Ward clustering (notebook 12)
+# ---------------------------------------------------------------------------
+def pixel_neighbour_graph(lat: np.ndarray, lon: np.ndarray, radius_deg: float = 0.065):
+    """Sparse adjacency between selected pixels closer than ``radius_deg``.
+
+    Distances use (lat, lon·cos(lat)) so the graph is valid on regular grids and
+    on the MODIS equal-area bin grid (whose column index is not a longitude).
+    The default (≈ 1.5 × the 1/24° pixel) links the 8 neighbours.
+    Returns (graph, n_components).
+    """
+    from scipy.sparse.csgraph import connected_components
+    from sklearn.neighbors import radius_neighbors_graph
+    xy = np.column_stack([lat, lon * np.cos(np.deg2rad(lat))])
+    g = radius_neighbors_graph(xy, radius=radius_deg, mode="connectivity", include_self=False)
+    n_comp, _ = connected_components(g, directed=False)
+    return g, int(n_comp)
+
+
+def spatial_ward(
+    X: np.ndarray,
+    lat: np.ndarray,
+    lon: np.ndarray,
+    k_values=(2, 3, 4, 5, 6),
+    radius_deg: float = 0.065,
+) -> tuple[dict, dict]:
+    """Ward clustering of features ``X`` constrained to merge only neighbours.
+
+    The tree is built once and cut at every k in ``k_values`` (regions made of
+    connected pixels). If the neighbour graph has several components (e.g.
+    Iberia vs Africa), scikit-learn links them to finish the tree, so a region
+    can still contain separate patches at the top of the tree.
+
+    Returns ({k: labels}, info) with info = {n_components, merge_heights}.
+    """
+    import warnings as _w
+    from sklearn.cluster import AgglomerativeClustering
+    g, n_comp = pixel_neighbour_graph(lat, lon, radius_deg)
+    kmin = min(k_values)
+    with _w.catch_warnings():
+        _w.simplefilter("ignore", UserWarning)
+        model = AgglomerativeClustering(n_clusters=kmin, linkage="ward", connectivity=g,
+                                        compute_full_tree=True, compute_distances=True).fit(X)
+    n = X.shape[0]
+    children = model.children_
+    # cut the tree at each k by undoing the last (k - 1) merges
+    out = {}
+    for k in k_values:
+        parent = np.arange(2 * n - 1)
+        for i, (a, b) in enumerate(children[: n - k]):
+            parent[a] = parent[b] = n + i
+        while True:  # pointer doubling: each pass halves the remaining depth
+            nxt = parent[parent]
+            if np.array_equal(nxt, parent):
+                break
+            parent = nxt
+        _, lab = np.unique(parent[:n], return_inverse=True)
+        # order labels by mean latitude (south -> north) for reproducibility
+        order = np.argsort([lat[lab == c].mean() for c in range(lab.max() + 1)])
+        remap = np.empty_like(order); remap[order] = np.arange(order.size)
+        out[k] = remap[lab]
+    return out, {"n_components": n_comp, "merge_heights": model.distances_[-12:][::-1]}
+
+
+# ---------------------------------------------------------------------------
+# Noise / core classification on top of a GMM (notebook 11)
+# ---------------------------------------------------------------------------
+NOISE_CODES = {0: "core", 1: "ambiguous", 2: "atypical", 3: "spatially isolated"}
+
+
+def gmm_noise_flags(
+    gmm,
+    X: np.ndarray,
+    post: np.ndarray,
+    labels: np.ndarray,
+    graph=None,
+    min_posterior: float = 0.8,
+    loglik_pct: float = 5.0,
+    min_same_neighbours: float = 0.5,
+) -> tuple[np.ndarray, dict]:
+    """Split GMM-labelled pixels into a core and three kinds of noise.
+
+    ambiguous           max posterior < ``min_posterior`` (between two regimes)
+    atypical            log-density under the whole mixture below its own
+                        ``loglik_pct`` percentile (cycle unlike any regime)
+    spatially isolated  fewer than ``min_same_neighbours`` of the pixel's
+                        neighbours (``graph``) share its label
+    core                none of the above
+
+    A pixel with several flags gets the first in that order. Returns
+    (codes, thresholds) with codes as in ``NOISE_CODES``.
+    """
+    ll = gmm.score_samples(X)
+    ll_thr = float(np.percentile(ll, loglik_pct))
+    codes = np.zeros(len(labels), dtype=int)
+    isolated = np.zeros(len(labels), dtype=bool)
+    if graph is not None:
+        g = graph.tocsr()
+        same = _same_label_counts(g, labels)
+        deg = np.asarray(g.sum(axis=1)).ravel()
+        with np.errstate(invalid="ignore", divide="ignore"):
+            isolated = (deg > 0) & (same / deg < min_same_neighbours)
+    codes[isolated] = 3
+    codes[ll < ll_thr] = 2
+    codes[post.max(axis=1) < min_posterior] = 1
+    return codes, {"loglik_threshold": ll_thr, "min_posterior": min_posterior,
+                   "min_same_neighbours": min_same_neighbours}
+
+
+def _same_label_counts(g, labels):
+    """Number of graph neighbours with the same label (sparse, memory-safe)."""
+    coo = g.tocoo()
+    hit = labels[coo.row] == labels[coo.col]
+    return np.bincount(coo.row[hit], minlength=g.shape[0]).astype(float)

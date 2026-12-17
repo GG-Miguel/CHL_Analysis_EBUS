@@ -1,0 +1,1042 @@
+{
+ "percentile": "95",
+ "git_head": "e3d55f2",
+ "nb16_modified": true,
+ "variants": [
+  {
+   "source": "hdbscan",
+   "k": 2,
+   "title": "HDBSCAN-PCA",
+   "labels_file": "results/08_cluster_labels_P95.npz",
+   "notebook": "notebooks/08_seasonal_clustering.py",
+   "description": "3 PCs of the z-scored 8-day seasonal cycles; leaf selection, min_cluster_size 500, min_samples 100; label −1 = noise",
+   "n_pixels_total": 10922,
+   "n_noise": 1901,
+   "trends_csv": "results/16_trends_hdbscan_k2_P95.csv",
+   "regions_csv": "results/16_regions_hdbscan_k2_P95.csv",
+   "figure": "figures/P95/16_timeseries_hdbscan_k2_P95.png",
+   "regions": [
+    {
+     "region": "C0",
+     "n_pixels": 3563,
+     "lat_mean": 23.6,
+     "lat_p10": 20,
+     "lat_p90": 29,
+     "peak_month": 9,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": 8.1,
+      "p": 0.071,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": 2.0,
+      "p": 0.535,
+      "q": 0.778
+     },
+     "background_mean": {
+      "pct": 8.0,
+      "p": 0.08,
+      "q": 0.272
+     },
+     "seasonal_amplitude": {
+      "pct": 2.4,
+      "p": 0.735,
+      "q": 0.778
+     }
+    },
+    {
+     "region": "C1",
+     "n_pixels": 5458,
+     "lat_mean": 14.3,
+     "lat_p10": 11,
+     "lat_p90": 18,
+     "peak_month": 4,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": -2.8,
+      "p": 0.535,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -10.5,
+      "p": 0.091,
+      "q": 0.272
+     },
+     "background_mean": {
+      "pct": -2.5,
+      "p": 0.778,
+      "q": 0.778
+     },
+     "seasonal_amplitude": {
+      "pct": -11.0,
+      "p": 0.143,
+      "q": 0.285
+     }
+    },
+    {
+     "region": "noise",
+     "n_pixels": 1901,
+     "lat_mean": 22.7,
+     "lat_p10": 13,
+     "lat_p90": 37,
+     "peak_month": 11,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": 1.7,
+      "p": 0.499,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": 0.7,
+      "p": 0.955,
+      "q": null
+     },
+     "background_mean": {
+      "pct": 2.3,
+      "p": 0.735,
+      "q": null
+     },
+     "seasonal_amplitude": {
+      "pct": 2.4,
+      "p": 0.367,
+      "q": null
+     }
+    }
+   ]
+  },
+  {
+   "source": "gmm_shape_amp",
+   "k": 3,
+   "title": "GMM, shape + amplitude (all pixels)",
+   "labels_file": "results/11_gmm_labels_P95.npz",
+   "notebook": "notebooks/11_seasonal_clustering_gmm.py",
+   "description": "Gaussian mixture on PCA of the harmonic-smoothed cycle + seasonal amplitude; k from the BIC elbow",
+   "n_pixels_total": 10922,
+   "n_noise": 0,
+   "trends_csv": "results/16_trends_gmm_shape_amp_k3_P95.csv",
+   "regions_csv": "results/16_regions_gmm_shape_amp_k3_P95.csv",
+   "figure": "figures/P95/16_timeseries_gmm_shape_amp_k3_P95.png",
+   "regions": [
+    {
+     "region": "C0",
+     "n_pixels": 3381,
+     "lat_mean": 15.1,
+     "lat_p10": 12,
+     "lat_p90": 18,
+     "peak_month": 4,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": -4.0,
+      "p": 0.338,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -10.9,
+      "p": 0.215,
+      "q": 0.644
+     },
+     "background_mean": {
+      "pct": 9.9,
+      "p": 0.31,
+      "q": 0.698
+     },
+     "seasonal_amplitude": {
+      "pct": -11.3,
+      "p": 0.195,
+      "q": 0.644
+     }
+    },
+    {
+     "region": "C1",
+     "n_pixels": 3021,
+     "lat_mean": 14.6,
+     "lat_p10": 10,
+     "lat_p90": 20,
+     "peak_month": 2,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": -0.4,
+      "p": 0.91,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -1.0,
+      "p": 0.91,
+      "q": 0.955
+     },
+     "background_mean": {
+      "pct": -3.8,
+      "p": 0.573,
+      "q": 0.859
+     },
+     "seasonal_amplitude": {
+      "pct": -0.9,
+      "p": 0.955,
+      "q": 0.955
+     }
+    },
+    {
+     "region": "C2",
+     "n_pixels": 4520,
+     "lat_mean": 24.4,
+     "lat_p10": 20,
+     "lat_p90": 33,
+     "peak_month": 9,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": 7.1,
+      "p": 0.102,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": 2.6,
+      "p": 0.499,
+      "q": 0.859
+     },
+     "background_mean": {
+      "pct": 6.9,
+      "p": 0.055,
+      "q": 0.497
+     },
+     "seasonal_amplitude": {
+      "pct": -1.6,
+      "p": 0.822,
+      "q": 0.955
+     }
+    }
+   ]
+  },
+  {
+   "source": "gmm_core",
+   "k": 3,
+   "title": "GMM, shape + amplitude (cores; noise group apart)",
+   "labels_file": "results/11_gmm_labels_P95.npz",
+   "notebook": "notebooks/11_seasonal_clustering_gmm.py",
+   "description": "Same GMM; noise = ambiguous (posterior < 0.8), atypical (log-density < 5th pct) or spatially isolated",
+   "n_pixels_total": 10922,
+   "n_noise": 748,
+   "trends_csv": "results/16_trends_gmm_core_k3_P95.csv",
+   "regions_csv": "results/16_regions_gmm_core_k3_P95.csv",
+   "figure": "figures/P95/16_timeseries_gmm_core_k3_P95.png",
+   "regions": [
+    {
+     "region": "C0",
+     "n_pixels": 3321,
+     "lat_mean": 15.1,
+     "lat_p10": 12,
+     "lat_p90": 18,
+     "peak_month": 4,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": -3.9,
+      "p": 0.398,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -14.8,
+      "p": 0.091,
+      "q": 0.272
+     },
+     "background_mean": {
+      "pct": 8.6,
+      "p": 0.367,
+      "q": 0.825
+     },
+     "seasonal_amplitude": {
+      "pct": -14.3,
+      "p": 0.08,
+      "q": 0.272
+     }
+    },
+    {
+     "region": "C1",
+     "n_pixels": 2728,
+     "lat_mean": 14.0,
+     "lat_p10": 10,
+     "lat_p90": 19,
+     "peak_month": 2,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": 0.7,
+      "p": 0.822,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -0.9,
+      "p": 0.778,
+      "q": 1.0
+     },
+     "background_mean": {
+      "pct": -0.9,
+      "p": 0.91,
+      "q": 1.0
+     },
+     "seasonal_amplitude": {
+      "pct": -0.7,
+      "p": 0.91,
+      "q": 1.0
+     }
+    },
+    {
+     "region": "C2",
+     "n_pixels": 4125,
+     "lat_mean": 24.1,
+     "lat_p10": 20,
+     "lat_p90": 32,
+     "peak_month": 9,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": 7.3,
+      "p": 0.091,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": 2.3,
+      "p": 0.573,
+      "q": 1.0
+     },
+     "background_mean": {
+      "pct": 7.2,
+      "p": 0.063,
+      "q": 0.272
+     },
+     "seasonal_amplitude": {
+      "pct": -0.3,
+      "p": 1.0,
+      "q": 1.0
+     }
+    },
+    {
+     "region": "noise",
+     "n_pixels": 748,
+     "lat_mean": 23.5,
+     "lat_p10": 12,
+     "lat_p90": 38,
+     "peak_month": 11,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": 1.0,
+      "p": 0.735,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -3.6,
+      "p": 0.499,
+      "q": null
+     },
+     "background_mean": {
+      "pct": 3.7,
+      "p": 0.499,
+      "q": null
+     },
+     "seasonal_amplitude": {
+      "pct": -6.7,
+      "p": 0.338,
+      "q": null
+     }
+    }
+   ]
+  },
+  {
+   "source": "som_cycle",
+   "k": 3,
+   "title": "SOM 4×5 → 3 groups, seasonal cycle",
+   "labels_file": "results/12_ward_som_P95.npz",
+   "notebook": "notebooks/12_ward_som_regions.py",
+   "description": "Batch SOM on the log10 8-day cycle; 20 nodes grouped into 3 with Ward",
+   "n_pixels_total": 10922,
+   "n_noise": 0,
+   "trends_csv": "results/16_trends_som_cycle_k3_P95.csv",
+   "regions_csv": "results/16_regions_som_cycle_k3_P95.csv",
+   "figure": "figures/P95/16_timeseries_som_cycle_k3_P95.png",
+   "regions": [
+    {
+     "region": "C0",
+     "n_pixels": 2227,
+     "lat_mean": 14.4,
+     "lat_p10": 10,
+     "lat_p90": 18,
+     "peak_month": 2,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": -1.9,
+      "p": 0.693,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -10.5,
+      "p": 0.055,
+      "q": 0.35
+     },
+     "background_mean": {
+      "pct": -2.5,
+      "p": 0.652,
+      "q": 0.778
+     },
+     "seasonal_amplitude": {
+      "pct": -10.6,
+      "p": 0.102,
+      "q": 0.35
+     }
+    },
+    {
+     "region": "C1",
+     "n_pixels": 2607,
+     "lat_mean": 15.1,
+     "lat_p10": 11,
+     "lat_p90": 18,
+     "peak_month": 4,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": -5.0,
+      "p": 0.367,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -13.6,
+      "p": 0.176,
+      "q": 0.35
+     },
+     "background_mean": {
+      "pct": -2.4,
+      "p": 0.778,
+      "q": 0.778
+     },
+     "seasonal_amplitude": {
+      "pct": -15.1,
+      "p": 0.159,
+      "q": 0.35
+     }
+    },
+    {
+     "region": "C2",
+     "n_pixels": 6088,
+     "lat_mean": 22.0,
+     "lat_p10": 11,
+     "lat_p90": 32,
+     "peak_month": 10,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": 6.4,
+      "p": 0.063,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": 5.9,
+      "p": 0.236,
+      "q": 0.354
+     },
+     "background_mean": {
+      "pct": 4.5,
+      "p": 0.195,
+      "q": 0.35
+     },
+     "seasonal_amplitude": {
+      "pct": 3.9,
+      "p": 0.693,
+      "q": 0.778
+     }
+    }
+   ]
+  },
+  {
+   "source": "som_shape_amp",
+   "k": 3,
+   "title": "SOM 4×5 → 3 groups, shape + amplitude",
+   "labels_file": "results/12_ward_som_P95.npz",
+   "notebook": "notebooks/12_ward_som_regions.py",
+   "description": "Batch SOM on the notebook-11 features; 20 nodes grouped into 3 with Ward",
+   "n_pixels_total": 10922,
+   "n_noise": 0,
+   "trends_csv": "results/16_trends_som_shape_amp_k3_P95.csv",
+   "regions_csv": "results/16_regions_som_shape_amp_k3_P95.csv",
+   "figure": "figures/P95/16_timeseries_som_shape_amp_k3_P95.png",
+   "regions": [
+    {
+     "region": "C0",
+     "n_pixels": 3101,
+     "lat_mean": 15.2,
+     "lat_p10": 10,
+     "lat_p90": 22,
+     "peak_month": 11,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": 0.1,
+      "p": 0.91,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": 1.0,
+      "p": 0.778,
+      "q": 1.0
+     },
+     "background_mean": {
+      "pct": -0.3,
+      "p": 0.955,
+      "q": 1.0
+     },
+     "seasonal_amplitude": {
+      "pct": 0.1,
+      "p": 1.0,
+      "q": 1.0
+     }
+    },
+    {
+     "region": "C1",
+     "n_pixels": 3833,
+     "lat_mean": 15.6,
+     "lat_p10": 12,
+     "lat_p90": 19,
+     "peak_month": 4,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": -6.9,
+      "p": 0.338,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -11.9,
+      "p": 0.032,
+      "q": 0.096
+     },
+     "background_mean": {
+      "pct": 10.4,
+      "p": 0.463,
+      "q": 0.897
+     },
+     "seasonal_amplitude": {
+      "pct": -13.9,
+      "p": 0.028,
+      "q": 0.096
+     }
+    },
+    {
+     "region": "C2",
+     "n_pixels": 3988,
+     "lat_mean": 24.8,
+     "lat_p10": 20,
+     "lat_p90": 33,
+     "peak_month": 9,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": 7.6,
+      "p": 0.071,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": 2.6,
+      "p": 0.499,
+      "q": 0.897
+     },
+     "background_mean": {
+      "pct": 8.3,
+      "p": 0.032,
+      "q": 0.096
+     },
+     "seasonal_amplitude": {
+      "pct": -0.7,
+      "p": 0.955,
+      "q": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "source": "ward_cycle",
+   "k": 3,
+   "title": "Spatial Ward k = 3, seasonal cycle",
+   "labels_file": "results/12_ward_som_P95.npz",
+   "notebook": "notebooks/12_ward_som_regions.py",
+   "description": "Ward linkage restricted to neighbouring pixels; log10 8-day cycle",
+   "n_pixels_total": 10922,
+   "n_noise": 0,
+   "trends_csv": "results/16_trends_ward_cycle_k3_P95.csv",
+   "regions_csv": "results/16_regions_ward_cycle_k3_P95.csv",
+   "figure": "figures/P95/16_timeseries_ward_cycle_k3_P95.png",
+   "regions": [
+    {
+     "region": "C0",
+     "n_pixels": 2534,
+     "lat_mean": 14.3,
+     "lat_p10": 11,
+     "lat_p90": 17,
+     "peak_month": 4,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": -9.9,
+      "p": 0.284,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -12.0,
+      "p": 0.236,
+      "q": 0.544
+     },
+     "background_mean": {
+      "pct": 0.1,
+      "p": 1.0,
+      "q": 1.0
+     },
+     "seasonal_amplitude": {
+      "pct": -11.6,
+      "p": 0.259,
+      "q": 0.544
+     }
+    },
+    {
+     "region": "C1",
+     "n_pixels": 1364,
+     "lat_mean": 18.2,
+     "lat_p10": 17,
+     "lat_p90": 19,
+     "peak_month": 6,
+     "n_years": 17,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": -7.5,
+      "p": 0.434,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -6.1,
+      "p": 0.484,
+      "q": 0.544
+     },
+     "background_mean": {
+      "pct": 19.9,
+      "p": 0.149,
+      "q": 0.544
+     },
+     "seasonal_amplitude": {
+      "pct": -12.2,
+      "p": 0.434,
+      "q": 0.544
+     }
+    },
+    {
+     "region": "C2",
+     "n_pixels": 7024,
+     "lat_mean": 20.6,
+     "lat_p10": 11,
+     "lat_p90": 31,
+     "peak_month": 11,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": 6.5,
+      "p": 0.042,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": 4.8,
+      "p": 0.338,
+      "q": 0.544
+     },
+     "background_mean": {
+      "pct": 3.7,
+      "p": 0.338,
+      "q": 0.544
+     },
+     "seasonal_amplitude": {
+      "pct": 5.9,
+      "p": 0.43,
+      "q": 0.544
+     }
+    }
+   ]
+  },
+  {
+   "source": "ward_cycle",
+   "k": 4,
+   "title": "Spatial Ward k = 4, seasonal cycle",
+   "labels_file": "results/12_ward_som_P95.npz",
+   "notebook": "notebooks/12_ward_som_regions.py",
+   "description": "Ward linkage restricted to neighbouring pixels; log10 8-day cycle",
+   "n_pixels_total": 10922,
+   "n_noise": 0,
+   "trends_csv": "results/16_trends_ward_cycle_k4_P95.csv",
+   "regions_csv": "results/16_regions_ward_cycle_k4_P95.csv",
+   "figure": "figures/P95/16_timeseries_ward_cycle_k4_P95.png",
+   "regions": [
+    {
+     "region": "C0",
+     "n_pixels": 2534,
+     "lat_mean": 14.3,
+     "lat_p10": 11,
+     "lat_p90": 17,
+     "peak_month": 4,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": -9.9,
+      "p": 0.284,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -12.0,
+      "p": 0.236,
+      "q": 0.622
+     },
+     "background_mean": {
+      "pct": 0.1,
+      "p": 1.0,
+      "q": 1.0
+     },
+     "seasonal_amplitude": {
+      "pct": -11.6,
+      "p": 0.259,
+      "q": 0.622
+     }
+    },
+    {
+     "region": "C1",
+     "n_pixels": 1364,
+     "lat_mean": 18.2,
+     "lat_p10": 17,
+     "lat_p90": 19,
+     "peak_month": 6,
+     "n_years": 17,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": -7.5,
+      "p": 0.434,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -6.1,
+      "p": 0.484,
+      "q": 0.713
+     },
+     "background_mean": {
+      "pct": 19.9,
+      "p": 0.149,
+      "q": 0.598
+     },
+     "seasonal_amplitude": {
+      "pct": -12.2,
+      "p": 0.434,
+      "q": 0.713
+     }
+    },
+    {
+     "region": "C2",
+     "n_pixels": 4332,
+     "lat_mean": 20.0,
+     "lat_p10": 10,
+     "lat_p90": 32,
+     "peak_month": 11,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": 8.2,
+      "p": 0.002,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": 8.7,
+      "p": 0.063,
+      "q": 0.376
+     },
+     "background_mean": {
+      "pct": 8.5,
+      "p": 0.032,
+      "q": 0.376
+     },
+     "seasonal_amplitude": {
+      "pct": 9.7,
+      "p": 0.338,
+      "q": 0.675
+     }
+    },
+    {
+     "region": "C3",
+     "n_pixels": 2692,
+     "lat_mean": 21.5,
+     "lat_p10": 15,
+     "lat_p90": 24,
+     "peak_month": 10,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": 1.2,
+      "p": 0.612,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -0.5,
+      "p": 0.955,
+      "q": 1.0
+     },
+     "background_mean": {
+      "pct": 2.6,
+      "p": 0.535,
+      "q": 0.713
+     },
+     "seasonal_amplitude": {
+      "pct": -1.2,
+      "p": 0.866,
+      "q": 1.0
+     }
+    }
+   ]
+  },
+  {
+   "source": "ward_shape_amp",
+   "k": 3,
+   "title": "Spatial Ward k = 3, shape + amplitude",
+   "labels_file": "results/12_ward_som_P95.npz",
+   "notebook": "notebooks/12_ward_som_regions.py",
+   "description": "Ward linkage restricted to neighbouring pixels; notebook-11 features",
+   "n_pixels_total": 10922,
+   "n_noise": 0,
+   "trends_csv": "results/16_trends_ward_shape_amp_k3_P95.csv",
+   "regions_csv": "results/16_regions_ward_shape_amp_k3_P95.csv",
+   "figure": "figures/P95/16_timeseries_ward_shape_amp_k3_P95.png",
+   "regions": [
+    {
+     "region": "C0",
+     "n_pixels": 3224,
+     "lat_mean": 14.3,
+     "lat_p10": 10,
+     "lat_p90": 19,
+     "peak_month": 2,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": -2.5,
+      "p": 0.499,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -5.0,
+      "p": 0.367,
+      "q": 0.596
+     },
+     "background_mean": {
+      "pct": -1.8,
+      "p": 0.822,
+      "q": 0.924
+     },
+     "seasonal_amplitude": {
+      "pct": -4.3,
+      "p": 0.535,
+      "q": 0.688
+     }
+    },
+    {
+     "region": "C1",
+     "n_pixels": 3144,
+     "lat_mean": 15.2,
+     "lat_p10": 12,
+     "lat_p90": 18,
+     "peak_month": 4,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": -5.6,
+      "p": 0.398,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -19.3,
+      "p": 0.091,
+      "q": 0.306
+     },
+     "background_mean": {
+      "pct": 7.8,
+      "p": 0.398,
+      "q": 0.596
+     },
+     "seasonal_amplitude": {
+      "pct": -18.0,
+      "p": 0.102,
+      "q": 0.306
+     }
+    },
+    {
+     "region": "C2",
+     "n_pixels": 4554,
+     "lat_mean": 24.5,
+     "lat_p10": 20,
+     "lat_p90": 32,
+     "peak_month": 9,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": 7.3,
+      "p": 0.071,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": 3.6,
+      "p": 0.31,
+      "q": 0.596
+     },
+     "background_mean": {
+      "pct": 6.4,
+      "p": 0.071,
+      "q": 0.306
+     },
+     "seasonal_amplitude": {
+      "pct": 0.4,
+      "p": 0.955,
+      "q": 0.955
+     }
+    }
+   ]
+  },
+  {
+   "source": "ward_shape_amp",
+   "k": 4,
+   "title": "Spatial Ward k = 4, shape + amplitude",
+   "labels_file": "results/12_ward_som_P95.npz",
+   "notebook": "notebooks/12_ward_som_regions.py",
+   "description": "Ward linkage restricted to neighbouring pixels; notebook-11 features",
+   "n_pixels_total": 10922,
+   "n_noise": 0,
+   "trends_csv": "results/16_trends_ward_shape_amp_k4_P95.csv",
+   "regions_csv": "results/16_regions_ward_shape_amp_k4_P95.csv",
+   "figure": "figures/P95/16_timeseries_ward_shape_amp_k4_P95.png",
+   "regions": [
+    {
+     "region": "C0",
+     "n_pixels": 1004,
+     "lat_mean": 12.3,
+     "lat_p10": 10,
+     "lat_p90": 14,
+     "peak_month": 11,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": 0.2,
+      "p": 0.955,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -1.3,
+      "p": 0.778,
+      "q": 0.849
+     },
+     "background_mean": {
+      "pct": 3.0,
+      "p": 0.499,
+      "q": 0.748
+     },
+     "seasonal_amplitude": {
+      "pct": -3.2,
+      "p": 0.778,
+      "q": 0.849
+     }
+    },
+    {
+     "region": "C1",
+     "n_pixels": 2220,
+     "lat_mean": 15.2,
+     "lat_p10": 10,
+     "lat_p90": 19,
+     "peak_month": 2,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": -2.1,
+      "p": 0.535,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -4.6,
+      "p": 0.259,
+      "q": 0.744
+     },
+     "background_mean": {
+      "pct": -3.0,
+      "p": 0.612,
+      "q": 0.816
+     },
+     "seasonal_amplitude": {
+      "pct": -5.8,
+      "p": 0.463,
+      "q": 0.748
+     }
+    },
+    {
+     "region": "C2",
+     "n_pixels": 3144,
+     "lat_mean": 15.2,
+     "lat_p10": 12,
+     "lat_p90": 18,
+     "peak_month": 4,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": -5.6,
+      "p": 0.398,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": -19.3,
+      "p": 0.091,
+      "q": 0.408
+     },
+     "background_mean": {
+      "pct": 7.8,
+      "p": 0.398,
+      "q": 0.748
+     },
+     "seasonal_amplitude": {
+      "pct": -18.0,
+      "p": 0.102,
+      "q": 0.408
+     }
+    },
+    {
+     "region": "C3",
+     "n_pixels": 4554,
+     "lat_mean": 24.5,
+     "lat_p10": 20,
+     "lat_p90": 32,
+     "peak_month": 9,
+     "n_years": 22,
+     "years": "2003-2024",
+     "annual_mean": {
+      "pct": 7.3,
+      "p": 0.071,
+      "q": null
+     },
+     "peak_mean": {
+      "pct": 3.6,
+      "p": 0.31,
+      "q": 0.744
+     },
+     "background_mean": {
+      "pct": 6.4,
+      "p": 0.071,
+      "q": 0.408
+     },
+     "seasonal_amplitude": {
+      "pct": 0.4,
+      "p": 0.955,
+      "q": 0.955
+     }
+    }
+   ]
+  }
+ ]
+}
